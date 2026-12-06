@@ -6,11 +6,12 @@ import User, { IUser } from "./user.model";
 import { createUserInput, filterGetUserAdminInput, managerIdInput, updateUserInput } from "./user.validator";
 
 // Admin services
-export const createUserService = async ({ input: { username, email, password, role } }: ServiceContext<createUserInput>) => {
+export const createUserService = async ({ input: { username, email, password, role, phone } }: ServiceContext<createUserInput>) => {
     const existUser = await User.findOne({
         $or: [
             { username },
             { email },
+            { phone }
         ]
     });
 
@@ -19,7 +20,7 @@ export const createUserService = async ({ input: { username, email, password, ro
         throw createHttpError(`A user with this ${field} already exists`, 409);
     }
 
-    const newUser = new User({ username, email, password, role });
+    const newUser = new User({ username, email, phone, password, role });
     await newUser.save();
 
     return {
@@ -34,7 +35,7 @@ export const getUsersService = async ({ input: { page, limit, userRole, search, 
     if (active !== undefined) filter.active = active;
     if (search !== undefined) {
         const regex = getSearchRegex(search);
-        filter.$or = [{ username: regex }, { email: regex }];
+        filter.$or = [{ username: regex }, { email: regex }, { phone: regex }];
     }
 
     if (user?.role === "Admin") {

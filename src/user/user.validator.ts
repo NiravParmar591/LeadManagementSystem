@@ -15,6 +15,10 @@ export const createUserValidator = z.object({
         .string({
             error: "Password is requried"
         }).min(8, "Password must be at least 8 characters"),
+    phone: z
+        .string({
+            error: "Phone number is required"
+        }).trim().min(1, "Phone number cannot be empty"),
     role: z.enum(["Manager", "BDE"], {
         message: "Role must be either Manager or BDE",
     }),

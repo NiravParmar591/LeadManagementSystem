@@ -42,18 +42,18 @@ router.patch("/:id",
     centralController<idInput & updateUserInput>(updateUserService)
 );
 
-router.delete("/:id",
-    authorized(["Admin"]),
-    centralVelidator<idInput>(idValidator, "params"),
-    centralController<idInput>(deleteUserService)
-);
-
 // first check the BDE have any other place active lead under another manger - completed
 router.patch("/:id/assignManager",
     authorized(["Admin"]),
     centralVelidator<idInput>(idValidator, "params"),
     centralVelidator<managerIdInput>(managerIdValidator, "body"),
     centralController<idInput & managerIdInput>(assignManagerService)
+);
+
+router.delete("/:id",
+    authorized(["Admin"]),
+    centralVelidator<idInput>(idValidator, "params"),
+    centralController<idInput>(deleteUserService)
 );
 
 export default router;

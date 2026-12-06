@@ -7,6 +7,7 @@ export type Role = "Admin" | "Manager" | "BDE";
 export interface IUser {
     username: string;
     email: string;
+    phone: string;
     password: string;
     refreshTokenHash?: string | null;
     role: Role;
@@ -39,6 +40,12 @@ const userSchema = new Schema<IUser, IUserModel, IUserMethods>({
         unique: true,
         required: true,
         lowercase: true,
+        trim: true,
+    },
+    phone: {
+        type: String,
+        unique: true,
+        required: true,
         trim: true,
     },
     password: {
