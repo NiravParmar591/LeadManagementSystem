@@ -1,0 +1,186 @@
+import mongoose, { QueryFilter } from "mongoose";
+import { createHttpError, getSearchRegex, ServiceContext } from "../shared/shared";
+import { idInput } from "../shared/shared.validator";
+import User from "../user/user.model";
+import { ILead, Lead, LeadStatus } from "./lead.model";
+import { assignLeadInput, createLeadInput, GetLeadInput, UpdateLeadInput, UpdateLeadStatusInput } from "./lead.validator";
+
+const allowedLeadStatus: Record<LeadStatus, LeadStatus[]> = {
+    "New": ["Contacted", "Lost"],
+    "Contacted": ["Qualified", "Lost"],
+    "Qualified": ["Won", "Lost"],
+    "Won": [],
+    "Lost": []
+};
+
+export const createLeadService = async ({ input: { name, email, phone, company, source, notes }, user }: ServiceContext<createLeadInput>) => {
+    const or: Record<string, unknown>[] = [{ phone }];
+    if (email) or.push({ email });
+
+    const existLead = await Lead.findOne({ $or: or });
+    if (existLead) throw createHttpError("Lead already exists.", 409);
+
+    const managerId = user?.role === "Manager" ? user?._id : null;
+    const newLead = new Lead({ name, email, phone, company, source, notes, createdBy: user?._id, managerId });
+    await newLead.save()
+
+    return {
+        message: "New lead created successfully",
+        newLeadData: newLead.toObject()
+    };
+};
+
+export const assignLeadService = async ({ input: { id, managerId, bdeId }, user }: ServiceContext<idInput & assignLeadInput>) => {
+    const assignLead = await Lead.findById(id);
+    if (!assignLead) throw createHttpError("Lead not found", 404);
+
+    if (user?.role === "Admin") {
+        if (!managerId) throw createHttpError("Admin can only assign manager", 400);
+        const manager = await User.findOne({ _id: managerId, role: "Manager" });
+        if (!manager) throw createHttpError("Manager not found", 404);
+
+        if (String(manager._id) !== String(assignLead.managerId)) {
+            assignLead.managerId = manager._id;
+            assignLead.bdeId = null;
+            await assignLead.save();
+        }
+    }
+
+    if (user?.role === "Manager") {
+        if (!bdeId) throw createHttpError("Manager can only assign BDE", 400);
+        if (String(user._id) !== String(assignLead.managerId)) throw createHttpError("This is not your lead", 403);
+
+        const bde = await User.findOne({ _id: bdeId, managerId: user._id, role: "BDE" });
+        if (!bde) throw createHttpError("BDE not found", 404);
+
+        if (String(bde._id) !== String(assignLead.bdeId)) {
+            assignLead.bdeId = bde._id;
+            await assignLead.save();
+        }
+    }
+
+    return {
+        message: "Lead successfully assigned",
+        leadData: assignLead.toObject()
+    }
+};
+
+export const readLeadsService = async ({ input: { page, limit, search, source, status, sortBy, sortOrder, managerId, bdeId }, user }: ServiceContext<GetLeadInput>) => {
+    // const filter: readLeadType = {};
+    const filter: QueryFilter<ILead> = {};
+    
+    if (search){
+        const regex = getSearchRegex(search);
+        filter.$or = [{ name: regex }, { email: regex }, { phone: regex }, { company: regex }];
+    } 
+    if (source) filter.source = source;
+    if (status) filter.status = status;
+
+    if (user?.role === "Admin") {
+        if (managerId) {
+            filter.managerId = managerId;
+            delete filter?.bdeId;
+        }
+        if (bdeId) {
+            filter.bdeId = bdeId;
+            delete filter?.managerId;
+        }
+    }
+    else if (user?.role === "Manager") {
+        filter.managerId = user._id;
+    }
+    else if (user?.role === "BDE") {
+        filter.bdeId = user._id;
+    }
+    else {
+        throw createHttpError("Forbidden", 403);
+    }
+
+    const [leads, leadsCount] = await Promise.all([
+        Lead.find(filter).sort({ [sortBy as string]: sortOrder === "asc" ? 1 : -1, _id: 1 }).skip((page - 1) * limit).limit(limit).select("-__v").lean(),
+        Lead.countDocuments(filter)
+    ]);
+
+    return {
+        message: "fetched leads",
+        page,
+        limit,
+        leadsCount,
+        totalPages: Math.ceil(leadsCount / limit),
+        leadsData: leads
+    };
+};
+
+export const readLeadService = async ({ input: { id }, user }: ServiceContext<idInput>) => {
+    const filter: QueryFilter<ILead> = { _id: id };
+    if (user?.role === "Manager") filter.managerId = String(user._id);
+    if (user?.role === "BDE") filter.bdeId = String(user._id);
+
+    const lead = await Lead.findOne(filter).select("-__v").lean();
+    if (!lead) throw createHttpError("Lead not found", 404);
+
+    return {
+        message: "fetched lead",
+        leadData: lead
+    };
+};
+
+// incomplete yet
+export const deleteLeadService = async ({ input: { id } }: ServiceContext<idInput>) => {
+    const deleteLead = await Lead.findById(id);
+    if (!deleteLead) throw createHttpError("Lead not found", 404);
+
+    await deleteLead.deleteOne();
+    return {
+        message: "Lead deleted successfully",
+        leadId: deleteLead._id
+    }
+};
+
+// last updated at field have to add for define who udpates the lead from last 
+// export const updateLeadService = async ({ input: { id, name, email, phone, company, source, notes }, user }: ServiceContext<idInput & UpdateLeadInput>) => {
+export const updateLeadService = async ({ input, user }: ServiceContext<idInput & UpdateLeadInput>) => {
+    if (!user) throw createHttpError("Unauthorized", 401);
+
+    const { id, ...updateData } = input;
+
+    const updateLead = await Lead.findById(id);
+    if (!updateLead) throw createHttpError("Lead not found", 404);
+
+    if (user?.role === "Manager" && String(updateLead.managerId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
+    else if (user?.role === "BDE" && String(updateLead.bdeId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
+
+    const or = [];
+    if (updateData.email) or.push({ email: updateData.email });
+    if (updateData.phone) or.push({ phone: updateData.phone });
+    if (or.length > 0 && (await Lead.exists({ _id: { $ne: id }, $or: or }))) throw createHttpError("Lead already exists with this email or phone", 409);
+
+    for (const [key, value] of Object.entries(updateData)) {
+        if (value !== undefined) updateLead.set(key, value);
+    }
+    if (updateLead.isModified()) {
+        updateLead.lastUpdatedBy = user?._id;
+        await updateLead.save();
+    }
+
+    return {
+        message: "Lead updated successfully",
+        updatedLeadData: updateLead.toObject()
+    }
+};
+
+export const updateLeadStatusService = async ({ input: { id, status }, user }: ServiceContext<idInput & UpdateLeadStatusInput>) => {
+    const statusLead = await Lead.findById(id);
+    if (!statusLead) throw createHttpError("Lead not found", 404);
+
+    if (user?.role === "BDE" && String(statusLead.bdeId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
+    if (!allowedLeadStatus[statusLead.status].includes(status)) throw createHttpError(`Cannot move from ${statusLead.status} to ${status}`, 400);
+
+    statusLead.status = status;
+    await statusLead.save();
+
+    return {
+        message: "Lead status updated successfully",
+        updatedLeadData: statusLead.toObject()
+    }
+};  
