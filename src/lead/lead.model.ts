@@ -55,10 +55,6 @@ const leadSchema = new Schema<ILead, LeadModel>({
         enum: LEADSTATUS,
         default: "New",
     },
-    notes: {
-        type: String,
-        trim: true,
-    },
 
     managerId: {
         type: mongoose.Types.ObjectId,

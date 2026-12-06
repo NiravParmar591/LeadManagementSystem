@@ -13,7 +13,7 @@ const allowedLeadStatus: Record<LeadStatus, LeadStatus[]> = {
     "Lost": []
 };
 
-export const createLeadService = async ({ input: { name, email, phone, company, source, notes }, user }: ServiceContext<createLeadInput>) => {
+export const createLeadService = async ({ input: { name, email, phone, company, source }, user }: ServiceContext<createLeadInput>) => {
     const or: Record<string, unknown>[] = [{ phone }];
     if (email) or.push({ email });
 
@@ -21,7 +21,7 @@ export const createLeadService = async ({ input: { name, email, phone, company, 
     if (existLead) throw createHttpError("Lead already exists.", 409);
 
     const managerId = user?.role === "Manager" ? user?._id : null;
-    const newLead = new Lead({ name, email, phone, company, source, notes, createdBy: user?._id, managerId });
+    const newLead = new Lead({ name, email, phone, company, source, createdBy: user?._id, managerId });
     await newLead.save()
 
     return {
@@ -138,7 +138,7 @@ export const deleteLeadService = async ({ input: { id } }: ServiceContext<idInpu
 };
 
 // last updated at field have to add for define who udpates the lead from last 
-// export const updateLeadService = async ({ input: { id, name, email, phone, company, source, notes }, user }: ServiceContext<idInput & UpdateLeadInput>) => {
+// export const updateLeadService = async ({ input: { id, name, email, phone, company, source }, user }: ServiceContext<idInput & UpdateLeadInput>) => {
 export const updateLeadService = async ({ input, user }: ServiceContext<idInput & UpdateLeadInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
 

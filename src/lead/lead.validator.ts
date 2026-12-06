@@ -10,7 +10,6 @@ export const createLeadValidator = z.object({
     phone: z.string({ error: "Phone number is required" }).trim().min(1, "Phone number cannot be empty"),
     company: z.string({ error: "Company must be a string" }).trim().optional(),
     source: z.string({ error: "Lead source is required" }).trim().min(1, "Lead source cannot be empty"),
-    notes: z.string({ error: "Notes must be a string" }).trim().optional(),
     // status: z
     //     .enum(["New", "Contacted", "Qualified", "Proposal", "Negotiation", "Won", "Lost"], { error: "Invalid lead status" }).optional(),
 });
@@ -28,7 +27,6 @@ export const updateLeadValidator = z.object({
     phone: z.string({ error: "Phone must be a string" }).trim().min(10, { error: "Phone must contain at least 10 characters" }).max(15, { error: "Phone cannot exceed 15 characters" }).optional(),
     company: z.string({ error: "Company must be a string" }).trim().max(100, { error: "Company cannot exceed 100 characters" }).optional(),
     source: z.string({ error: "Source must be a string" }).trim().min(1, { error: "Source cannot be empty" }).optional(),
-    notes: z.string({ error: "Notes must be a string" }).trim().max(1000, { error: "Notes cannot exceed 1000 characters" }).optional(),
 }).strict()
 .refine(
     (data) => Object.keys(data).length > 0,
