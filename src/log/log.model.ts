@@ -24,8 +24,8 @@ export interface ILeadLog {
     updatedAt: Date;
 }
 
-export type ILeadModel = Model<ILeadLog>;
-export type ILeadDoc = HydratedDocument<ILeadLog>;
+export type ILeadLogModel = Model<ILeadLog>;
+export type ILeadLogDoc = HydratedDocument<ILeadLog>;
 
 const leadLogSchema = new Schema<ILeadLog>({
     leadId: { type: mongoose.Types.ObjectId, ref: "Lead", required: true },
@@ -37,8 +37,16 @@ const leadLogSchema = new Schema<ILeadLog>({
         enum: SYSTEM_ACTIONS,
         required: function (this: ILeadLog) { return this.source === "system"; },
     },
-    fromStatus: LEADSTATUS,
-    toStatus: LEADSTATUS,
+    fromStatus: {
+        type: String,
+        enum: LEADSTATUS,
+        default: null
+    },
+    toStatus: {
+        type: String,
+        enum: LEADSTATUS,
+        default: null
+    },
     previousAssignee: { type: mongoose.Types.ObjectId, ref: "User" },
     newAssignee: { type: mongoose.Types.ObjectId, ref: "User" },
 
@@ -48,16 +56,7 @@ const leadLogSchema = new Schema<ILeadLog>({
         required: function (this: ILeadLog) { return this.source === "BDE"; },
     },
 },
-    {
-        timestamps: true,
-        toObject: {
-            transform(doc, ret) {
-                const obj = ret as Record<string, unknown>;
-                delete obj.__v;
-                return obj;
-            },
-        },
-    }
+    { timestamps: true, versionKey: false }
 );
 
 export const LeadLog = mongoose.model<ILeadLog>("LeadLog", leadLogSchema);

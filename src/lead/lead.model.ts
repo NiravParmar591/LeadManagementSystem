@@ -76,15 +76,6 @@ const leadSchema = new Schema<ILead, LeadModel>({
         ref: "User",
         default: null
     }
-}, {
-    timestamps: true,
-    toObject: {
-        transform(doc, ret) {
-            const obj = ret as Record<string, unknown>;
-            delete obj.__v;
-            return obj;
-        },
-    }
-});
+}, { timestamps: true, versionKey: false });
 
 export const Lead = mongoose.model<ILead, LeadModel>("Lead", leadSchema);

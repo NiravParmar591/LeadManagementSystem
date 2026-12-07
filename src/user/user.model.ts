@@ -79,10 +79,10 @@ const userSchema = new Schema<IUser, IUserModel, IUserMethods>({
     }
 }, {
     timestamps: true,
+    versionKey: false,
     toObject: {
         transform(doc, ret) {
             const obj = ret as Record<string, unknown>;
-            delete obj.__v;
             delete obj.password;
             delete obj.refreshTokenHash;
             return obj;
