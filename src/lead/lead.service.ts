@@ -1,4 +1,4 @@
-import mongoose, { QueryFilter } from "mongoose";
+import { QueryFilter } from "mongoose";
 import { createHttpError, getSearchRegex, ServiceContext } from "../shared/shared";
 import { idInput } from "../shared/shared.validator";
 import User from "../user/user.model";
@@ -174,6 +174,7 @@ export const updateLeadStatusService = async ({ input: { id, status }, user }: S
     if (!statusLead) throw createHttpError("Lead not found", 404);
 
     if (user?.role === "BDE" && String(statusLead.bdeId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
+    if (statusLead.status === status) throw createHttpError(`Lead status already ${statusLead.status}`, 400);
     if (!allowedLeadStatus[statusLead.status].includes(status)) throw createHttpError(`Cannot move from ${statusLead.status} to ${status}`, 400);
 
     statusLead.status = status;
@@ -182,5 +183,5 @@ export const updateLeadStatusService = async ({ input: { id, status }, user }: S
     return {
         message: "Lead status updated successfully",
         updatedLeadData: statusLead.toObject()
-    }
+    };
 };  

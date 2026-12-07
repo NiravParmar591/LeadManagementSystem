@@ -77,7 +77,7 @@ export const getUserService = async ({ input: { id }, user }: ServiceContext<idI
         filter.role = "BDE";
     }
 
-    const userData = await User.findOne(filter).select("-__v").lean();
+    const userData = await User.findOne(filter).populate("managerId", "username").select("-__v").lean();
     if (!userData) throw createHttpError("User not found", 404);
 
     return {
@@ -94,12 +94,15 @@ export const updateUserService = async ({ input: { id, role, active }, user }: S
         filter.managerId = user._id;
         filter.role = "BDE";
     }
-
+    
     const updateUser = await User.findOne(filter);
     if (!updateUser) throw createHttpError("User not found", 404);
 
     if (role !== undefined && updateUser.role !== role) updateUser.role = role;
-    if (active !== undefined && updateUser.active !== active) updateUser.active = active;
+    if (active !== undefined && updateUser.active !== active) {
+        updateUser.refreshTokenHash = null;
+        updateUser.active = active;
+    }
 
     if (updateUser.isModified()){
         updateUser.lastUpdatedBy = user?._id;

@@ -1,6 +1,6 @@
 import mongoose, { HydratedDocument, Model, Schema } from "mongoose";
 
-export const LEADSTATUS = ["New", "Contacted", "Qualified", "Won", "Lost"];
+export const LEADSTATUS = ["New", "Contacted", "Qualified", "Won", "Lost"] as const;
 export type LeadStatus = (typeof LEADSTATUS)[number];
 
 export interface ILead {
