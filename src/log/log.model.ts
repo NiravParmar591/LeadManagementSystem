@@ -1,4 +1,4 @@
-import mongoose, { Schema, Model, HydratedDocument, mongo } from "mongoose";
+import mongoose, { Schema, Model, HydratedDocument } from "mongoose";
 import { LEADSTATUS } from "../lead/lead.model";
 
 export const SYSTEM_ACTIONS = ["LEAD_CREATED", "MANAGER_ASSIGNED", "BDE_ASSIGNED", "MANAGER_REASSIGNED", "BDE_REASSIGNED", "STATUS_CHANGED"] as const;
@@ -30,7 +30,7 @@ export type ILeadDoc = HydratedDocument<ILeadLog>;
 const leadLogSchema = new Schema<ILeadLog>({
     leadId: { type: mongoose.Types.ObjectId, ref: "Lead", required: true },
     source: { type: String, enum: ["system", "BDE"], required: true },
-    performedBy: { type: mongoose.Types.ObjectId, ref: "User", required: function(this: ILeadLog) { return this.source === "BDE" }, default: null },
+    performedBy: { type: mongoose.Types.ObjectId, ref: "User", required: function (this: ILeadLog) { return this.source === "BDE" }, default: null },
 
     action: {
         type: String,
