@@ -4,6 +4,7 @@ import { idInput } from "../shared/shared.validator";
 import User from "../user/user.model";
 import { ILead, Lead, LeadStatus } from "./lead.model";
 import { assignLeadInput, createLeadInput, GetLeadInput, UpdateLeadInput, UpdateLeadStatusInput } from "./lead.validator";
+import { createSystemLog } from "../leadlog/leadlog.service";
 
 const allowedLeadStatus: Record<LeadStatus, LeadStatus[]> = {
     "New": ["Contacted", "Lost"],
@@ -22,7 +23,8 @@ export const createLeadService = async ({ input: { name, email, phone, company, 
 
     const managerId = user?.role === "Manager" ? user?._id : null;
     const newLead = new Lead({ name, email, phone, company, source, createdBy: user?._id, managerId });
-    await newLead.save()
+    await newLead.save();
+    await createSystemLog({ leadId: newLead._id, action: "LEAD_CREATED", performedBy: user?._id || null });
 
     return {
         message: "New lead created successfully",
@@ -40,9 +42,16 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
         if (!manager) throw createHttpError("Manager not found", 404);
 
         if (String(manager._id) !== String(assignLead.managerId)) {
+            const beforeUpdateManagerId = assignLead.managerId;
+
             assignLead.managerId = manager._id;
             assignLead.bdeId = null;
             await assignLead.save();
+            await createSystemLog(
+                beforeUpdateManagerId
+                    ? { leadId: assignLead._id, action: "MANAGER_REASSIGNED", performedBy: user._id, previousAssignee: beforeUpdateManagerId, newAssignee: manager._id }
+                    : { leadId: assignLead._id, action: "MANAGER_ASSIGNED", performedBy: user._id, newAssignee: manager._id }
+            );
         }
     }
 
@@ -54,8 +63,15 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
         if (!bde) throw createHttpError("BDE not found", 404);
 
         if (String(bde._id) !== String(assignLead.bdeId)) {
+            const beforeUpdateBDEId = assignLead.bdeId;
+
             assignLead.bdeId = bde._id;
             await assignLead.save();
+            await createSystemLog(
+                beforeUpdateBDEId
+                    ? { leadId: assignLead._id, action: "BDE_REASSIGNED", performedBy: user._id, previousAssignee: beforeUpdateBDEId, newAssignee: bde._id }
+                    : { leadId: assignLead._id, action: "BDE_ASSIGNED", performedBy: user._id, newAssignee: bde._id }
+            );
         }
     }
 
@@ -68,11 +84,11 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
 export const readLeadsService = async ({ input: { page, limit, search, source, status, sortBy, sortOrder, managerId, bdeId }, user }: ServiceContext<GetLeadInput>) => {
     // const filter: readLeadType = {};
     const filter: QueryFilter<ILead> = {};
-    
-    if (search){
+
+    if (search) {
         const regex = getSearchRegex(search);
         filter.$or = [{ name: regex }, { email: regex }, { phone: regex }, { company: regex }];
-    } 
+    }
     if (source) filter.source = source;
     if (status) filter.status = status;
 
@@ -161,6 +177,7 @@ export const updateLeadService = async ({ input, user }: ServiceContext<idInput 
     if (updateLead.isModified()) {
         updateLead.lastUpdatedBy = user?._id;
         await updateLead.save();
+        await createSystemLog({ leadId: updateLead._id, action: "LEAD_UPDATED", performedBy: user._id });
     }
 
     return {
@@ -170,15 +187,20 @@ export const updateLeadService = async ({ input, user }: ServiceContext<idInput 
 };
 
 export const updateLeadStatusService = async ({ input: { id, status }, user }: ServiceContext<idInput & UpdateLeadStatusInput>) => {
+    if (!user) throw createHttpError("Unauthorized", 401);
+
     const statusLead = await Lead.findById(id);
     if (!statusLead) throw createHttpError("Lead not found", 404);
 
-    if (user?.role === "BDE" && String(statusLead.bdeId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
+    if (user?.role !== "BDE") throw createHttpError("A lead status only changed by BDE", 403);
+    if (!statusLead.bdeId || String(statusLead.bdeId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
     if (statusLead.status === status) throw createHttpError(`Lead status already ${statusLead.status}`, 400);
     if (!allowedLeadStatus[statusLead.status].includes(status)) throw createHttpError(`Cannot move from ${statusLead.status} to ${status}`, 400);
 
+    const fromStatus = statusLead.status;
     statusLead.status = status;
     await statusLead.save();
+    await createSystemLog({ leadId: statusLead._id, action: "STATUS_CHANGED", performedBy: user?._id, fromStatus, toStatus: status });
 
     return {
         message: "Lead status updated successfully",

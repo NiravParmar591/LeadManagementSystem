@@ -22,7 +22,6 @@ export interface ILead {
 }
 
 export type LeadModel = Model<ILead>;
-
 export type LeadDoc = HydratedDocument<ILead>;
 
 const leadSchema = new Schema<ILead, LeadModel>({

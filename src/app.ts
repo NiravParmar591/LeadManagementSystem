@@ -7,6 +7,7 @@ import { seedAdmin } from "./user/user.seed";
 import authRoutes from "./auth/auth.router";
 import usersRoutes from "./user/user.routes";
 import leadRoutes from "./lead/lead.routes";
+import leadLogRoutes from "./leadlog/leadlog.routes";
 
 const app: Express = express();
 
@@ -21,6 +22,7 @@ app.use(cookieParser());
 app.use("/auth", authRoutes);
 app.use("/users", usersRoutes);
 app.use("/lead", leadRoutes);
+app.use("/leadLog", leadLogRoutes);
 
 app.use(errorHandler);
 
