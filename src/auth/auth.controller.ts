@@ -3,6 +3,7 @@ import { Service } from "../shared/shared";
 import { envConfig } from "../config/envConfig";
 
 export const authController = <ServiceInputType>(service: Service<ServiceInputType>, statusCode: number = 200) => async (req: Request, res: Response, next: NextFunction) => {
+    console.log(req.input);
     const serviceData = await service({ input: req.input as ServiceInputType, user: req.user });
     const { refToken, isLogout, ...responseData } = serviceData;
 

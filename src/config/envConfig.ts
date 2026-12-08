@@ -13,6 +13,7 @@ interface envConfig {
     ADMIN_USERNAME: string;
     ADMIN_EMAIL: string;
     ADMIN_PASSWORD: string;
+    FRONTEND_URL: string;
 }
 
 function genEnv(key: keyof envConfig) {
@@ -32,5 +33,6 @@ export const envConfig: envConfig = {
     MONGOOSE_URL: genEnv("MONGOOSE_URL"),
     ADMIN_USERNAME: genEnv("ADMIN_USERNAME"),
     ADMIN_EMAIL: genEnv("ADMIN_EMAIL"),
-    ADMIN_PASSWORD: genEnv("ADMIN_PASSWORD")
+    ADMIN_PASSWORD: genEnv("ADMIN_PASSWORD"),
+    FRONTEND_URL: genEnv("FRONTEND_URL")
 };

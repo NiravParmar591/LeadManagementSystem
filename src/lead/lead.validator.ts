@@ -28,20 +28,31 @@ export const updateLeadValidator = z.object({
     company: z.string({ error: "Company must be a string" }).trim().max(100, { error: "Company cannot exceed 100 characters" }).optional(),
     source: z.string({ error: "Source must be a string" }).trim().min(1, { error: "Source cannot be empty" }).optional(),
 }).strict()
-.refine(
-    (data) => Object.keys(data).length > 0,
-    { error: "At least one field is required to update the lead" }
-);
+    .refine(
+        (data) => Object.keys(data).length > 0,
+        { error: "At least one field is required to update the lead" }
+    );
 
 export const updateLeadStatusValidator = z.object({
-    status: z.enum(["New", "Contacted", "Qualified", "Won", "Lost"],{ error: "Please provide a valid lead status" })
+    status: z.enum(["New", "Contacted", "Qualified", "Won", "Lost"], { error: "Please provide a valid lead status" })
 });
 
 export const getLeadValidator = z.object({
-    page: z.string({ error: "Page must be a string" }).regex(/^\d+$/, "Page must be a valid number").transform(Number).pipe(z.number().int().min(1, "Page must be at least 1")).default(1),
-    limit: z.string({ error: "Limit must be a string" }).regex(/^\d+$/, "Limit must be a valid number").transform(Number).pipe(z.number().int().min(1, "Limit must be at least 1").max(100, "Limit cannot exceed 100")).default(100),
+    // page: z.string({ error: "Page must be a string" }).regex(/^\d+$/, "Page must be a valid number").transform(Number).pipe(z.number().int().min(1, "Page must be at least 1")).default(1),
+    // limit: z.string({ error: "Limit must be a string" }).regex(/^\d+$/, "Limit must be a valid number").transform(Number).pipe(z.number().int().min(1, "Limit must be at least 1").max(100, "Limit cannot exceed 100")).default(100),
+    page: z.coerce
+        .number({ error: "Page must be a number" })
+        .int("Page must be a whole number")
+        .min(1, "Page must be at least 1")
+        .default(1),
+    limit: z.coerce
+        .number({ error: "Limit must be a number" })
+        .int("Limit must be a whole number")
+        .min(1, "Limit must be at least 1")
+        .max(100, "Limit cannot be more than 100")
+        .default(20),
     search: z.string({ error: "Search must be a string" }).trim().optional(),
-    status: z.enum(LEADSTATUS, {error: "Invalid lead status" }).optional(),
+    status: z.enum(LEADSTATUS, { error: "Invalid lead status" }).optional(),
     source: z.string({ error: "Source must be a string" }).trim().optional(),
     managerId: z.string({ error: "Manager ID must be a string" })
         .refine(
@@ -54,11 +65,11 @@ export const getLeadValidator = z.object({
             "Invalid BDE ID"
         ).optional(),
     sortBy: z.enum(["name", "email", "phone", "company", "source", "status", "createdAt", "updatedAt"], {
-            error: "Invalid sort field",
-        }).optional(),
+        error: "Invalid sort field",
+    }).optional(),
     sortOrder: z.enum(["asc", "desc"], {
-            error: "Sort order must be either asc or desc",
-        }).default("desc")
+        error: "Sort order must be either asc or desc",
+    }).default("desc")
 });
 
 export type createLeadInput = z.infer<typeof createLeadValidator>;

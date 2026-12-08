@@ -1,8 +1,8 @@
-import mongoose from "mongoose";
-import { LeadLog } from "./leadlog.model";
+import mongoose, { QueryFilter } from "mongoose";
+import { ILeadLog, LeadLog } from "./leadlog.model";
 import { Lead, LeadStatus } from "../lead/lead.model";
 import { createHttpError, ServiceContext } from "../shared/shared";
-import { createBdeLogInput } from "./leadlog.validator";
+import { createBdeLogInput, getLogsInput } from "./leadlog.validator";
 import { idInput } from "../shared/shared.validator";
 
 type BaseSystemInput = {
@@ -50,5 +50,27 @@ export const createBdeLogService = async ({ input: { id, note }, user }: Service
     return {
         message: "lead log created successfully",
         newLeadLog: newLeadLog.toObject()
+    }
+};
+
+export const getLeadLogService = async ({ input: { id, page, limit, source, sortOrder }, user }: ServiceContext<idInput & getLogsInput>) => {
+    const LogLead = await Lead.findById(id);
+    if (!LogLead) throw createHttpError("Lead not found", 404);
+    if (!LogLead.bdeId || String(LogLead.bdeId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
+
+    const filter: QueryFilter<ILeadLog> = { leadId: LogLead._id };
+    if(source) filter.source = source;
+
+    const [leadLogs, logsCount] = await Promise.all([
+        LeadLog.find(filter).skip((page - 1) * limit).limit(limit).sort({ createdBy: sortOrder === "asc" ? 1 : -1 }).lean(),
+        LeadLog.countDocuments(filter)
+    ]);
+
+    return {
+        message: "Lead logs are readed",
+        page,
+        limit,
+        totalPage: Math.ceil(logsCount / limit),
+        leadLogs
     }
 };

@@ -3,11 +3,13 @@ import { connectDB } from "./config/dbConfig";
 import { errorHandler } from "./shared/errorHandler";
 import cookieParser from "cookie-parser";
 import { seedAdmin } from "./user/user.seed";
+import cors from "cors";
 
 import authRoutes from "./auth/auth.router";
 import usersRoutes from "./user/user.routes";
 import leadRoutes from "./lead/lead.routes";
 import leadLogRoutes from "./leadlog/leadlog.routes";
+import { envConfig } from "./config/envConfig";
 
 const app: Express = express();
 
@@ -16,6 +18,12 @@ const app: Express = express();
     await seedAdmin();
 })();
 
+const allowedOrigins = ["http://localhost:5910", envConfig.FRONTEND_URL];
+
+app.use(cors({
+    origin: allowedOrigins,
+    credentials: true
+}));
 app.use(express.json());
 app.use(cookieParser());
 
