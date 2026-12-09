@@ -23,7 +23,6 @@ export const authenticate = (TType: tokenType) => async (req: Request, res: Resp
     if (!token) return next(createHttpError(`${TType} token not found`, 401));
 
     const data = jwt.verify(token, secret) as JwtPayload;
-    console.log(data);
     const filter = User.findById(data.id);
     if (TType === "Refresh") filter.select("+refreshTokenHash");
     const user = await filter;

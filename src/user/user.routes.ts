@@ -3,7 +3,7 @@ import { centralVelidator } from "../shared/shared.middleware";
 import { createUserInput, createUserValidator, filterGetUserAdminInput, filterGetUserAdminValidator, managerIdInput, managerIdValidator, updateUserInput, updateUserValidator } from "./user.validator";
 import { authenticate, authorized } from "../auth/auth.middleware";
 import { centralController } from "../shared/shared.controller";
-import { assignManagerService, createUserService, deleteUserService, getProfileService, getUserService, getUsersService, updateUserService } from "./user.service";
+import { assignManagerService, createUserService, dashbordService, deleteUserService, getProfileService, getUserService, getUsersService, updateUserService } from "./user.service";
 import { idInput, idValidator } from "../shared/shared.validator";
 
 const router: Router = Router();
@@ -27,6 +27,11 @@ router.get("/",
 router.get("/profile",
     authorized(["Admin", "Manager", "BDE"]),
     centralController(getProfileService)
+);
+
+router.get("/dashboard",
+    authorized(["Admin", "Manager", "BDE"]),
+    centralController(dashbordService)
 );
 
 router.get("/:id",

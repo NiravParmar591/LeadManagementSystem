@@ -5,6 +5,7 @@ import User from "../user/user.model";
 import { ILead, Lead, LeadStatus } from "./lead.model";
 import { assignLeadInput, createLeadInput, GetLeadInput, UpdateLeadInput, UpdateLeadStatusInput } from "./lead.validator";
 import { createSystemLog } from "../leadlog/leadlog.service";
+import { leadPopulate } from "./lead.populate";
 
 const allowedLeadStatus: Record<LeadStatus, LeadStatus[]> = {
     "New": ["Contacted", "Lost"],
@@ -15,28 +16,43 @@ const allowedLeadStatus: Record<LeadStatus, LeadStatus[]> = {
 };
 
 export const createLeadService = async ({ input: { name, email, phone, company, source }, user }: ServiceContext<createLeadInput>) => {
+    if (!user) throw createHttpError("Unauthorized", 401);
+
     const or: Record<string, unknown>[] = [{ phone }];
     if (email) or.push({ email });
 
     const existLead = await Lead.findOne({ $or: or });
     if (existLead) throw createHttpError("Lead already exists.", 409);
 
-    const managerId = user?.role === "Manager" ? user?._id : null;
-    const newLead = new Lead({ name, email, phone, company, source, createdBy: user?._id, managerId });
+    let managerId: null | string = null;
+    let bdeId: null | string = null;
+
+    if (user.role === "Manager") {
+        managerId = String(user._id);
+    }
+    else if (user.role === "BDE") {
+        managerId = String(user._id);
+        bdeId = String(user._id);
+    }
+
+    const newLead = new Lead({ name, email, phone, company, source, createdBy: user._id, managerId, bdeId });
     await newLead.save();
-    await createSystemLog({ leadId: newLead._id, action: "LEAD_CREATED", performedBy: user?._id || null });
+    await newLead.populate(leadPopulate);
+    await createSystemLog({ leadId: newLead._id, action: "LEAD_CREATED", performedBy: user._id });
 
     return {
         message: "New lead created successfully",
-        newLeadData: newLead.toObject()
+        newLeadData: newLead
     };
 };
 
 export const assignLeadService = async ({ input: { id, managerId, bdeId }, user }: ServiceContext<idInput & assignLeadInput>) => {
+    if (!user) throw createHttpError("Unauthorized", 401);
+
     const assignLead = await Lead.findById(id);
     if (!assignLead) throw createHttpError("Lead not found", 404);
 
-    if (user?.role === "Admin") {
+    if (user.role === "Admin") {
         if (!managerId) throw createHttpError("Admin can only assign manager", 400);
         const manager = await User.findOne({ _id: managerId, role: "Manager" });
         if (!manager) throw createHttpError("Manager not found", 404);
@@ -47,6 +63,7 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
             assignLead.managerId = manager._id;
             assignLead.bdeId = null;
             await assignLead.save();
+
             await createSystemLog(
                 beforeUpdateManagerId
                     ? { leadId: assignLead._id, action: "MANAGER_REASSIGNED", performedBy: user._id, previousAssignee: beforeUpdateManagerId, newAssignee: manager._id }
@@ -55,7 +72,7 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
         }
     }
 
-    if (user?.role === "Manager") {
+    if (user.role === "Manager") {
         if (!bdeId) throw createHttpError("Manager can only assign BDE", 400);
         if (String(user._id) !== String(assignLead.managerId)) throw createHttpError("This is not your lead", 403);
 
@@ -67,6 +84,7 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
 
             assignLead.bdeId = bde._id;
             await assignLead.save();
+
             await createSystemLog(
                 beforeUpdateBDEId
                     ? { leadId: assignLead._id, action: "BDE_REASSIGNED", performedBy: user._id, previousAssignee: beforeUpdateBDEId, newAssignee: bde._id }
@@ -75,45 +93,48 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
         }
     }
 
+    await assignLead.populate(leadPopulate);
     return {
         message: "Lead successfully assigned",
-        leadData: assignLead.toObject()
+        leadData: assignLead
     }
 };
 
+// test it one time
 export const readLeadsService = async ({ input: { page, limit, search, source, status, sortBy, sortOrder, managerId, bdeId }, user }: ServiceContext<GetLeadInput>) => {
-    // const filter: readLeadType = {};
+    if (!user) throw createHttpError("Unauthorized", 401);
+
     const filter: QueryFilter<ILead> = {};
 
-    if (search) {
-        const regex = getSearchRegex(search);
-        filter.$or = [{ name: regex }, { email: regex }, { phone: regex }, { company: regex }];
-    }
-    if (source) filter.source = source;
-    if (status) filter.status = status;
-
-    if (user?.role === "Admin") {
+    if (user.role === "Admin") {
         if (managerId) {
             filter.managerId = managerId;
-            delete filter?.bdeId;
+            delete filter.bdeId;
         }
         if (bdeId) {
             filter.bdeId = bdeId;
-            delete filter?.managerId;
+            delete filter.managerId;
         }
     }
-    else if (user?.role === "Manager") {
+    else if (user.role === "Manager") {
         filter.managerId = user._id;
     }
-    else if (user?.role === "BDE") {
+    else if (user.role === "BDE") {
         filter.bdeId = user._id;
     }
     else {
         throw createHttpError("Forbidden", 403);
     }
 
+    if (search) {
+        const regex = getSearchRegex(search);
+        filter.$or = [{ name: regex }, { email: regex }, { phone: regex }, { company: regex }];
+    }
+    if (source) filter.source = getSearchRegex(source);
+    if (status) filter.status = status;
+
     const [leads, leadsCount] = await Promise.all([
-        Lead.find(filter).sort({ [sortBy as string]: sortOrder === "asc" ? 1 : -1, _id: 1 }).skip((page - 1) * limit).limit(limit).select("-__v").lean(),
+        Lead.find(filter).sort({ [sortBy as string]: sortOrder === "asc" ? 1 : -1, _id: 1 }).skip((page - 1) * limit).limit(limit).populate(leadPopulate).lean(),
         Lead.countDocuments(filter)
     ]);
 
@@ -128,11 +149,13 @@ export const readLeadsService = async ({ input: { page, limit, search, source, s
 };
 
 export const readLeadService = async ({ input: { id }, user }: ServiceContext<idInput>) => {
-    const filter: QueryFilter<ILead> = { _id: id };
-    if (user?.role === "Manager") filter.managerId = String(user._id);
-    if (user?.role === "BDE") filter.bdeId = String(user._id);
+    if (!user) throw createHttpError("Unauthorized", 401);
 
-    const lead = await Lead.findOne(filter).select("-__v").lean();
+    const filter: QueryFilter<ILead> = { _id: id };
+    if (user.role === "Manager") filter.managerId = String(user._id);
+    else if (user.role === "BDE") filter.bdeId = String(user._id);
+
+    const lead = await Lead.findOne(filter).populate(leadPopulate).lean();
     if (!lead) throw createHttpError("Lead not found", 404);
 
     return {
@@ -155,16 +178,14 @@ export const deleteLeadService = async ({ input: { id } }: ServiceContext<idInpu
 
 // last updated at field have to add for define who udpates the lead from last 
 // export const updateLeadService = async ({ input: { id, name, email, phone, company, source }, user }: ServiceContext<idInput & UpdateLeadInput>) => {
-export const updateLeadService = async ({ input, user }: ServiceContext<idInput & UpdateLeadInput>) => {
+export const updateLeadService = async ({ input: { id, ...updateData }, user }: ServiceContext<idInput & UpdateLeadInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
-
-    const { id, ...updateData } = input;
 
     const updateLead = await Lead.findById(id);
     if (!updateLead) throw createHttpError("Lead not found", 404);
 
-    if (user?.role === "Manager" && String(updateLead.managerId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
-    else if (user?.role === "BDE" && String(updateLead.bdeId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
+    if (user.role === "Manager" && String(updateLead.managerId) !== String(user._id)) throw createHttpError("This is not your lead", 403);
+    else if (user.role === "BDE" && String(updateLead.bdeId) !== String(user._id)) throw createHttpError("This is not your lead", 403);
 
     const or = [];
     if (updateData.email) or.push({ email: updateData.email });
@@ -174,15 +195,17 @@ export const updateLeadService = async ({ input, user }: ServiceContext<idInput 
     for (const [key, value] of Object.entries(updateData)) {
         if (value !== undefined) updateLead.set(key, value);
     }
+
     if (updateLead.isModified()) {
-        updateLead.lastUpdatedBy = user?._id;
+        updateLead.lastUpdatedBy = user._id;
         await updateLead.save();
         await createSystemLog({ leadId: updateLead._id, action: "LEAD_UPDATED", performedBy: user._id });
     }
 
+    await updateLead.populate(leadPopulate);
     return {
         message: "Lead updated successfully",
-        updatedLeadData: updateLead.toObject()
+        updatedLeadData: updateLead
     }
 };
 
@@ -192,18 +215,19 @@ export const updateLeadStatusService = async ({ input: { id, status }, user }: S
     const statusLead = await Lead.findById(id);
     if (!statusLead) throw createHttpError("Lead not found", 404);
 
-    if (user?.role !== "BDE") throw createHttpError("A lead status only changed by BDE", 403);
-    if (!statusLead.bdeId || String(statusLead.bdeId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
+    if (user.role !== "BDE") throw createHttpError("A lead status only changed by BDE", 403);
+    if (!statusLead.bdeId || String(statusLead.bdeId) !== String(user._id)) throw createHttpError("This is not your lead", 403);
     if (statusLead.status === status) throw createHttpError(`Lead status already ${statusLead.status}`, 400);
     if (!allowedLeadStatus[statusLead.status].includes(status)) throw createHttpError(`Cannot move from ${statusLead.status} to ${status}`, 400);
 
     const fromStatus = statusLead.status;
     statusLead.status = status;
     await statusLead.save();
-    await createSystemLog({ leadId: statusLead._id, action: "STATUS_CHANGED", performedBy: user?._id, fromStatus, toStatus: status });
+    await createSystemLog({ leadId: statusLead._id, action: "STATUS_CHANGED", performedBy: user._id, fromStatus, toStatus: status });
+    await statusLead.populate(leadPopulate);
 
     return {
         message: "Lead status updated successfully",
         updatedLeadData: statusLead.toObject()
     };
-};  
+};

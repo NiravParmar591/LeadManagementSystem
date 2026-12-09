@@ -1,12 +1,9 @@
 import { IUserDoc } from "../user/user.model";
 import crypto from "crypto";
 import jwt, { SignOptions } from "jsonwebtoken";
-import mongoose from "mongoose";
 
 export type ServiceContext<InputType = void> = ({ input: InputType, user?: IUserDoc });
 export type Service<InputType> = (service: ServiceContext<InputType>) => Promise<Record<string, unknown>>;
-export type ManagerId = mongoose.Types.ObjectId;
-export type BdeId = mongoose.Types.ObjectId;
 
 export class CustomError extends Error {
     constructor(message: string, public statusCode: number) {

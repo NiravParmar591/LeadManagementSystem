@@ -11,7 +11,7 @@ const router: Router = Router();
 router.use(authenticate("Access"));
 
 router.post("/", 
-    authorized(["Admin", "Manager"]),
+    authorized(["Admin", "Manager", "BDE"]),
     centralVelidator<createLeadInput>(createLeadValidator, "body"),
     centralController(createLeadService)
 );

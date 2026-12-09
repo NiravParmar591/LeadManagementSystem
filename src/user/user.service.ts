@@ -1,9 +1,33 @@
-import { QueryFilter } from "mongoose";
-import { Lead } from "../lead/lead.model";
-import { createHttpError, getSearchRegex, ManagerId, ServiceContext } from "../shared/shared";
+import { QueryFilter, Types } from "mongoose";
+import { ILead, Lead } from "../lead/lead.model";
+import { createHttpError, getSearchRegex, ServiceContext } from "../shared/shared";
 import { idInput } from "../shared/shared.validator";
 import User, { IUser } from "./user.model";
 import { createUserInput, filterGetUserAdminInput, managerIdInput, updateUserInput } from "./user.validator";
+import { userPopulate } from "./user.populate";
+import { leadPopulate } from "../lead/lead.populate";
+
+const buildDashboard = async (leadFilter: QueryFilter<ILead>, leadsCount: Record<string, QueryFilter<ILead>>, usersCount: Record<string, QueryFilter<IUser>>, managerId: Types.ObjectId) => {
+    const leadsKeys = Object.keys(leadsCount);
+    const usersKeys = Object.keys(usersCount);
+
+    const [leadResults, userResults, recentLeads, manager] = await Promise.all([
+        Promise.all(leadsKeys.map(k => Lead.countDocuments(leadsCount[k]))),
+        Promise.all(usersKeys.map(k => User.countDocuments(usersCount[k]))),
+        Lead.find(leadFilter).sort({ createdAt: -1 }).limit(10).populate(leadPopulate).lean(),
+        managerId ? User.findById(managerId).select("username email").lean() : null
+    ]);
+
+    return {
+        summary: {
+            ...Object.fromEntries(leadsKeys.map((k, i) => [k, leadResults[i]])),
+            ...Object.fromEntries(usersKeys.map((k, i) => [k, userResults[i]]))
+        },
+        recentLeads,
+        recentActivities: [],
+        ...(managerId && { manager })
+    };
+}
 
 // Admin services
 export const createUserService = async ({ input: { username, email, password, role, phone } }: ServiceContext<createUserInput>) => {
@@ -22,21 +46,16 @@ export const createUserService = async ({ input: { username, email, password, ro
 
     const newUser = new User({ username, email, phone, password, role });
     await newUser.save();
+    await newUser.populate(userPopulate);
 
     return {
         message: "User created successfully",
-        newUserData: newUser.toObject()
+        newUserData: newUser
     }
 };
 
 export const getUsersService = async ({ input: { page, limit, userRole, search, sortBy, sortOrder, active, managerId }, user }: ServiceContext<filterGetUserAdminInput>) => {
     const filter: QueryFilter<IUser> = { role: { $ne: "Admin" } };
-
-    if (active !== undefined) filter.active = active;
-    if (search !== undefined) {
-        const regex = getSearchRegex(search);
-        filter.$or = [{ username: regex }, { email: regex }, { phone: regex }];
-    }
 
     if (user?.role === "Admin") {
         if (userRole !== undefined) filter["role"] = userRole;
@@ -53,8 +72,14 @@ export const getUsersService = async ({ input: { page, limit, userRole, search, 
         throw createHttpError("Forbidden", 403);
     }
 
+    if (active !== undefined) filter.active = active;
+    if (search !== undefined) {
+        const regex = getSearchRegex(search);
+        filter.$or = [{ username: regex }, { email: regex }, { phone: regex }];
+    }
+
     const [users, usersCount] = await Promise.all([
-        User.find(filter).sort({ [sortBy]: sortOrder === "asc" ? 1 : -1, _id: 1 }).skip((page - 1) * limit).limit(limit).select("-__v").lean(),
+        User.find(filter).sort({ [sortBy]: sortOrder === "asc" ? 1 : -1, _id: 1 }).skip((page - 1) * limit).limit(limit).populate(userPopulate).lean(),
         User.countDocuments(filter)
     ]);
 
@@ -77,7 +102,7 @@ export const getUserService = async ({ input: { id }, user }: ServiceContext<idI
         filter.role = "BDE";
     }
 
-    const userData = await User.findOne(filter).populate("managerId", "username").select("-__v").lean();
+    const userData = await User.findOne(filter).populate(userPopulate).lean();
     if (!userData) throw createHttpError("User not found", 404);
 
     return {
@@ -94,7 +119,7 @@ export const updateUserService = async ({ input: { id, role, active }, user }: S
         filter.managerId = user._id;
         filter.role = "BDE";
     }
-    
+
     const updateUser = await User.findOne(filter);
     if (!updateUser) throw createHttpError("User not found", 404);
 
@@ -104,14 +129,15 @@ export const updateUserService = async ({ input: { id, role, active }, user }: S
         updateUser.active = active;
     }
 
-    if (updateUser.isModified()){
+    if (updateUser.isModified()) {
         updateUser.lastUpdatedBy = user?._id;
         await updateUser.save();
     }
+    await updateUser.populate(userPopulate);
 
     return {
         message: "User updated successfully",
-        updateUser: updateUser.toObject()
+        updateUser: updateUser
     }
 };
 
@@ -144,17 +170,80 @@ export const assignManagerService = async ({ input: { id, managerId }, user }: S
         BDEUser.lastUpdatedBy = user?._id;
         await BDEUser.save();
     }
+    await BDEUser.populate(userPopulate);
 
     return {
         message: "Manager assigned successfully",
-        userData: BDEUser.toObject()
+        userData: BDEUser
     }
 };
 
 // other users - Manager and BDE services
 export const getProfileService = async ({ user }: ServiceContext) => {
+    await user?.populate(userPopulate);
     return {
         message: "User's profile data",
-        userData: user?.toObject()
+        userData: user
+    }
+};
+
+export const dashbordService = async ({ user }: ServiceContext) => {
+    let data = {};
+    
+    if (user?.role === "Admin") {
+        data = await buildDashboard(
+            {},
+            {
+                "totalLeads": {},
+                "wonLeads": { status: "Won" },
+                "lostLeads": { status: "Lost" },
+                "unassignedLeads": { $or: [{ managerId: null }, { bdeId: null }] }
+            },
+            {
+                "totalManagers": { role: "Manager" },
+                "totalBDEs": { role: "BDE" }
+            },
+            user.managerId as Types.ObjectId
+        );
+    }
+    else if (user?.role === "Manager") {
+        const managerId = { managerId: user._id };
+        data = await buildDashboard(
+            { ...managerId },
+            {
+                "totalLeads": { ...managerId },
+                "wonLeads": { ...managerId, status: "Won" },
+                "lostLeads": { ...managerId, status: "Lost" },
+                "unassignedLeads": { ...managerId, bdeId: null }
+            },
+            {
+                "totalBDEs": { ...managerId, role: "BDE" }
+            },
+            user.managerId as Types.ObjectId
+        );
+    }
+    else if (user?.role === "BDE") {
+        const bdeId = { bdeId: user._id };
+        data = await buildDashboard(
+            { managerId: user.managerId, ...bdeId },
+            {
+                "totalLeads": { ...bdeId },
+                "wonLeads": { ...bdeId, status: "Won" },
+                "lostLeads": { ...bdeId, status: "Lost" },
+                "qualifiedLeads": { ...bdeId, status: "Qualified" },
+                "contactedLeads": { ...bdeId, status: "Contacted" },
+                "newLeads": { ...bdeId, status: "New" },
+            },
+            {},
+            user.managerId as Types.ObjectId
+        );
+    }
+    else {
+        throw createHttpError("Unauthorized role", 4011);
+    }
+
+    return {
+        message: "Fatched user's dashboard data",
+        ...data
     }
 };
