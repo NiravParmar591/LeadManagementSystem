@@ -1,8 +1,6 @@
 import { z } from "zod";
-import mongoose from "mongoose";
 import { LEADSTATUS } from "./lead.model";
-
-const ObjectId = (name: string) => z.string({ error: `${name} ID is required` }).trim().refine((id) => mongoose.isValidObjectId(id), { error: `Invalid ${name} ID` });
+import { ObjectId } from "../shared/shared.validator";
 
 export const createLeadValidator = z.object({
     name: z.string({ error: "Lead name is required" }).trim().min(1, "Lead name cannot be empty"),
@@ -54,16 +52,8 @@ export const getLeadValidator = z.object({
     search: z.string({ error: "Search must be a string" }).trim().optional(),
     status: z.enum(LEADSTATUS, { error: "Invalid lead status" }).optional(),
     source: z.string({ error: "Source must be a string" }).trim().optional(),
-    managerId: z.string({ error: "Manager ID must be a string" })
-        .refine(
-            (id) => mongoose.Types.ObjectId.isValid(id),
-            "Invalid manager ID"
-        ).optional(),
-    bdeId: z.string({ error: "BDE ID must be a string" })
-        .refine(
-            (id) => mongoose.Types.ObjectId.isValid(id),
-            "Invalid BDE ID"
-        ).optional(),
+    managerId: ObjectId("Manager").optional(),
+    bdeId: ObjectId("BDE").optional(),
     sortBy: z.enum(["name", "email", "phone", "company", "source", "status", "createdAt", "updatedAt"], {
         error: "Invalid sort field",
     }).optional(),

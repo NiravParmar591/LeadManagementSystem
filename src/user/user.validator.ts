@@ -1,5 +1,5 @@
 import { z } from "zod";
-import mongoose from "mongoose";
+import { ObjectId } from "../shared/shared.validator";
 
 // Admin
 export const createUserValidator = z.object({
@@ -57,7 +57,7 @@ export const filterGetUserAdminValidator = z.object({
     active: z.enum(["true", "false"], { error: "Active must be either true or false" }).transform(value => value === "true").optional(),
 
     // managerId accepts by the admin - for listout the manager specific BDEs
-    managerId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), "Invalid Manager ID").optional()
+    managerId: ObjectId("Manager").optional()
 
     // Date filters
     // createdFrom: z.coerce.date().optional(),
@@ -77,12 +77,7 @@ export const updateUserValidator = z.object({
 });
 
 export const managerIdValidator = z.object({
-    managerId: z.string({
-        error: "Manager ID is required"
-    }).refine(
-        (id) => mongoose.Types.ObjectId.isValid(id),
-        "Invalid Manager ID"
-    )
+    managerId: ObjectId("Manager")
 });
 
 export type createUserInput = z.infer<typeof createUserValidator>;
