@@ -323,5 +323,5 @@ _Update this section before each commit/push._
 - [ ] Optional / later: follow-ups and reminders, pagination on dashboard lists.
  
 **Unreleased changes**
-- _add your notes here_
- 
+- here also a activity task and follow up work is pending 
+- a user delete and active diactive still not checks the pending or working leads so delete user at admin site still in pending 
