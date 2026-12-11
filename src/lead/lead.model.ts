@@ -1,7 +1,9 @@
 import mongoose, { HydratedDocument, Model, Schema } from "mongoose";
 
 export const LEADSTATUS = ["New", "Contacted", "Qualified", "Won", "Lost"] as const;
+export const COMPLETED_LEADS = ["Won", "Lost"] as const;
 export type LeadStatus = (typeof LEADSTATUS)[number];
+export type completed_leads = (typeof COMPLETED_LEADS)[number];
 
 export interface ILead {
     name: string;

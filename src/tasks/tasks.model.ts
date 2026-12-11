@@ -1,22 +1,27 @@
 import mongoose, { HydratedDocument, Schema, Types } from "mongoose";
 
-export enum TASKSTATUS {
-    PENDING = "PENDING",
-    DONE = "DONE",
-    CANCELLED = "CANCELLED",
-}
+// export enum TASKSTATUS {
+//     PENDING = "PENDING",
+//     DONE = "DONE",
+//     CANCELLED = "CANCELLED",
+// };
+
+export const TASK_STATUSES = ["PENDING", "DONE", "CANCELLED"] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export interface ITask {
     leadId: Types.ObjectId;
     assignedTo: Types.ObjectId; // BDE id
     title: string;
     deadline: Date;
-    status: TASKSTATUS;
+    status: TaskStatus;
     createdBy: Types.ObjectId; // manager id
     note?: string;
+    isOverdue: boolean;
+    reminderSent: boolean;
     createdAt: Date;
     updatedAt: Date;
-}
+};
 
 export type ITaskDoc = HydratedDocument<ITask>;
 
@@ -43,8 +48,8 @@ const taskSchema = new Schema<ITask>({
     },
     status: {
         type: String,
-        enum: Object.values(TASKSTATUS),
-        default: TASKSTATUS.PENDING,
+        enum: TASK_STATUSES,
+        default: "PENDING",
     },
     createdBy: {
         type: Schema.Types.ObjectId,
@@ -55,6 +60,14 @@ const taskSchema = new Schema<ITask>({
         type: String,
         trim: true,
         maxlength: 500
+    },
+    isOverdue: {
+        type: Boolean,
+        default: false
+    },
+    reminderSent: {
+        type: Boolean,
+        default: false
     }
 }, { timestamps: true, versionKey: false });
 

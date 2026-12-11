@@ -2,19 +2,22 @@ import { QueryFilter, Types } from "mongoose";
 import { ILead, Lead } from "../lead/lead.model";
 import { createHttpError, getSearchRegex, ServiceContext } from "../shared/shared";
 import { idInput } from "../shared/shared.validator";
-import User, { IUser } from "./user.model";
+import User, { IUser, Role } from "./user.model";
 import { createUserInput, filterGetUserAdminInput, managerIdInput, updateUserInput } from "./user.validator";
 import { userPopulate } from "./user.populate";
 import { leadPopulate } from "../lead/lead.populate";
+import { ITask, Task } from "../tasks/tasks.model";
+import { taskPopulate } from "../tasks/tasks.populate";
 
-const buildDashboard = async (leadFilter: QueryFilter<ILead>, leadsCount: Record<string, QueryFilter<ILead>>, usersCount: Record<string, QueryFilter<IUser>>, managerId: Types.ObjectId) => {
+const buildDashboard = async (leadFilter: QueryFilter<ILead>, taskFilter: QueryFilter<ITask>, leadsCount: Record<string, QueryFilter<ILead>>, usersCount: Record<string, QueryFilter<IUser>>, managerId: Types.ObjectId | null = null) => {
     const leadsKeys = Object.keys(leadsCount);
     const usersKeys = Object.keys(usersCount);
 
-    const [leadResults, userResults, recentLeads, manager] = await Promise.all([
+    const [leadResults, userResults, recentLeads, recentTasks, manager] = await Promise.all([
         Promise.all(leadsKeys.map(k => Lead.countDocuments(leadsCount[k]))),
         Promise.all(usersKeys.map(k => User.countDocuments(usersCount[k]))),
-        Lead.find(leadFilter).sort({ createdAt: -1 }).limit(10).populate(leadPopulate).lean(),
+        Lead.find(leadFilter).sort({ createdAt: -1, _id: 1 }).limit(10).populate(leadPopulate).lean(),
+        Task.find(taskFilter).sort({ createdAt: -1, _id: 1 }).limit(10).populate(taskPopulate).lean(),
         managerId ? User.findById(managerId).select("username email").lean() : null
     ]);
 
@@ -24,7 +27,7 @@ const buildDashboard = async (leadFilter: QueryFilter<ILead>, leadsCount: Record
             ...Object.fromEntries(usersKeys.map((k, i) => [k, userResults[i]]))
         },
         recentLeads,
-        recentActivities: [],
+        recentTasks,
         ...(managerId && { manager })
     };
 }
@@ -85,11 +88,7 @@ export const getUsersService = async ({ input: { page, limit, userRole, search, 
 
     return {
         message: "Users data",
-        usersCount,
-        page,
-        limit,
-        totalPages: Math.ceil(usersCount / limit),
-        // users: users.map(user => user.toObject())
+        pagination: { usersCount, page, limit, totalPages: Math.ceil(usersCount / limit) },
         users
     };
 };
@@ -189,9 +188,10 @@ export const getProfileService = async ({ user }: ServiceContext) => {
 
 export const dashbordService = async ({ user }: ServiceContext) => {
     let data = {};
-    
+
     if (user?.role === "Admin") {
         data = await buildDashboard(
+            {},
             {},
             {
                 "totalLeads": {},
@@ -202,14 +202,16 @@ export const dashbordService = async ({ user }: ServiceContext) => {
             {
                 "totalManagers": { role: "Manager" },
                 "totalBDEs": { role: "BDE" }
-            },
-            user.managerId as Types.ObjectId
+            }
         );
     }
     else if (user?.role === "Manager") {
         const managerId = { managerId: user._id };
+        const leadIds = await Lead.find({ managerId: user._id }).distinct("_id");
+        console.log(leadIds);
         data = await buildDashboard(
             { ...managerId },
+            { leadId: { $in: leadIds } },
             {
                 "totalLeads": { ...managerId },
                 "wonLeads": { ...managerId, status: "Won" },
@@ -218,14 +220,14 @@ export const dashbordService = async ({ user }: ServiceContext) => {
             },
             {
                 "totalBDEs": { ...managerId, role: "BDE" }
-            },
-            user.managerId as Types.ObjectId
+            }
         );
     }
     else if (user?.role === "BDE") {
         const bdeId = { bdeId: user._id };
         data = await buildDashboard(
             { managerId: user.managerId, ...bdeId },
+            { assignedTo: user._id },
             {
                 "totalLeads": { ...bdeId },
                 "wonLeads": { ...bdeId, status: "Won" },
@@ -247,3 +249,7 @@ export const dashbordService = async ({ user }: ServiceContext) => {
         ...data
     }
 };
+
+// eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZiMTJjZjljNmMyOWM5MWM1ZjAxMmVkNiIsImVtYWlsIjoiY2Fyb2xAZXhhbXBsZS5jb20iLCJyb2xlIjoiQkRFIiwiaWF0IjoxNzk2OTYxNDY1LCJleHAiOjE3OTY5NjUwNjV9.ZsGZwbQahU0IFEQzyddvQHj_5CVdFaqt6FYAUcLREE4
+
+// eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZiMTE3OWJmZTU0YTYzNmE4MWM4NDAxZSIsImVtYWlsIjoibWFubnlAZ21haWwuY29tIiwicm9sZSI6IkFkbWluIiwiaWF0IjoxNzk2OTYxNDk4LCJleHAiOjE3OTY5NjUwOTh9.Rx5d280GO8tHGkIS7ZCFboHLkkriP_1lk1wiAEUPpnY

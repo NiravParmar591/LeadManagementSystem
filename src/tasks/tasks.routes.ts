@@ -1,16 +1,46 @@
 import { Router } from "express";
 import { authenticate, authorized } from "../auth/auth.middleware";
 import { centralVelidator } from "../shared/shared.middleware";
-import { createTaskInput, createTaskValidator } from "./tasks.validator";
+import { createTaskInput, createTaskValidator, readTasksInput, readTasksValidator, updateTaskInput, updateTaskStatusInput, updateTaskStatusValidator, updateTaskValidator } from "./tasks.validator";
+import { centralController } from "../shared/shared.controller";
+import { createTaskService, deleteTaskService, readLeadTasksService, updateTaskService, updateTaskStatusService } from "./tasks.service";
+import { idInput, idValidator } from "../shared/shared.validator";
 
 const router: Router = Router();
 
-router.use(authenticate);
+router.use(authenticate("Access"));
 
 router.post("/",
     authorized(["Admin", "Manager"]),
     centralVelidator<createTaskInput>(createTaskValidator, "body"),
+    centralController<createTaskInput>(createTaskService)
+);
 
+router.get("/:id",
+    authorized(["Admin", "Manager", "BDE"]),
+    centralVelidator<idInput>(idValidator, "params"),
+    centralVelidator<readTasksInput>(readTasksValidator, "query"),
+    centralController<idInput & readTasksInput>(readLeadTasksService)
+);
+
+router.patch("/:id/status",
+    authorized(["BDE"]),
+    centralVelidator<idInput>(idValidator, "params"),
+    centralVelidator<updateTaskStatusInput>(updateTaskStatusValidator, "body"),
+    centralController<idInput & updateTaskStatusInput>(updateTaskStatusService)
+);
+
+router.patch("/:id/update", 
+    authorized(["Admin", "Manager"]),
+    centralVelidator<idInput>(idValidator, "params"),
+    centralVelidator<updateTaskInput>(updateTaskValidator, "body"),
+    centralController<idInput & updateTaskInput>(updateTaskService)
+);
+
+router.delete("/:id/delete", 
+    authorized(["Admin", "Manager"]),
+    centralVelidator<idInput>(idValidator, "params"),
+    centralController<idInput>(deleteTaskService)
 );
 
 export default router;

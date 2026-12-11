@@ -140,10 +140,7 @@ export const readLeadsService = async ({ input: { page, limit, search, source, s
 
     return {
         message: "fetched leads",
-        page,
-        limit,
-        leadsCount,
-        totalPages: Math.ceil(leadsCount / limit),
+        pagination: { page, limit, leadsCount, totalPages: Math.ceil(leadsCount / limit) },
         leadsData: leads
     };
 };
@@ -164,7 +161,7 @@ export const readLeadService = async ({ input: { id }, user }: ServiceContext<id
     };
 };
 
-// incomplete yet
+// incomplete yet - delete the logs too
 export const deleteLeadService = async ({ input: { id } }: ServiceContext<idInput>) => {
     const deleteLead = await Lead.findById(id);
     if (!deleteLead) throw createHttpError("Lead not found", 404);
@@ -220,10 +217,10 @@ export const updateLeadStatusService = async ({ input: { id, status }, user }: S
     if (statusLead.status === status) throw createHttpError(`Lead status already ${statusLead.status}`, 400);
     if (!allowedLeadStatus[statusLead.status].includes(status)) throw createHttpError(`Cannot move from ${statusLead.status} to ${status}`, 400);
 
-    const fromStatus = statusLead.status;
+    const fromLeadStatus = statusLead.status;
     statusLead.status = status;
     await statusLead.save();
-    await createSystemLog({ leadId: statusLead._id, action: "STATUS_CHANGED", performedBy: user._id, fromStatus, toStatus: status });
+    await createSystemLog({ leadId: statusLead._id, action: "STATUS_CHANGED", performedBy: user._id, fromLeadStatus, toLeadStatus: status });
     await statusLead.populate(leadPopulate);
 
     return {
