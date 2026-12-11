@@ -11,6 +11,7 @@ import usersRoutes from "./user/user.routes";
 import leadRoutes from "./lead/lead.routes";
 import leadLogRoutes from "./leadlog/leadlog.routes";
 import tasksRoutes from "./tasks/tasks.routes";
+import { startTaskCron } from "./tasks/tasks.cron";
 
 const app: Express = express();
 
@@ -18,6 +19,7 @@ const app: Express = express();
     await connectDB();
     await seedAdmin();
 })();
+startTaskCron();
 
 const allowedOrigins = ["http://localhost:5910", envConfig.FRONTEND_URL];
 
