@@ -1,7 +1,7 @@
 # Lead Management System API
 
 REST API for managing sales leads with role-based access (**Admin → Manager → BDE**).
-Built with Node.js, Express 5, TypeScript, MongoDB (Mongoose) and Zod.
+Built with Node.js, Express 5, TypeScript, MongoDB (Mongoose), Zod and node-cron.
 
 > Living doc: keep the **Status** and **Known issues** sections updated until the next commit/push.
 
@@ -14,7 +14,7 @@ Built with Node.js, Express 5, TypeScript, MongoDB (Mongoose) and Zod.
 3. [Project structure](#project-structure)
 4. [Roles and permissions](#roles-and-permissions)
 5. [Frontend integration guide](#frontend-integration-guide)
-6. [API reference](#api-reference)
+6. [API reference](#api-reference) (auth, users, leads, lead log, tasks)
 7. [Data models](#data-models)
 8. [Status / Known issues](#status--known-issues)
 
@@ -25,13 +25,13 @@ Built with Node.js, Express 5, TypeScript, MongoDB (Mongoose) and Zod.
 Requirements: Node.js 18+ and a running MongoDB instance.
 
 ```bash
-npm install
+npm install              # make sure node-cron is in package.json (used by the task cron)
 cp .env.example .env     # or create .env using the table below
 npm run dev              # tsx watch server.ts
 ```
 
 The server prints `your site listen on http://localhost:<PORT>` once it is up.
-On startup it connects to MongoDB and seeds the Admin account from the `ADMIN_*` env vars (skipped if it already exists).
+On startup it connects to MongoDB, seeds the Admin account from the `ADMIN_*` env vars (skipped if it already exists) and starts the task cron (runs every 5 minutes, flags overdue tasks).
 
 | Script          | What it does                    |
 | --------------- | ------------------------------- |
@@ -80,7 +80,8 @@ src/
   auth/                   # login, refresh, logout, auth + role middleware
   user/                   # user model, CRUD, dashboard, seed
   lead/                   # lead model, CRUD, assign, status flow
-  leadlog/                # lead activity log (system + BDE notes)
+  leadlog/                # lead activity log (system + BDE notes + task events)
+  tasks/                  # follow-up tasks per lead + overdue cron
   types/express.d.ts      # req.user / req.input typings
 ```
 
@@ -108,6 +109,11 @@ Each module follows the same pattern: `routes → centralVelidator (zod) → cen
 | Delete lead                         |  ✅   | ❌            | ❌             |
 | Add BDE note to lead log            |  ❌   | ❌            | ✅ (own lead)  |
 | View lead log                       |  ✅   | ✅ (own)      | ✅ (own)       |
+| Create task on a lead               |  ✅   | ✅ (own lead) | ❌             |
+| View tasks of a lead                |  ✅   | ✅ (own lead) | ✅ (own lead)  |
+| Mark task `DONE` / `CANCELLED`      |  ❌   | ❌            | ✅ (assigned to them) |
+| Edit task (title / deadline / note) |  ✅ (only if creator) | ✅ (only if creator) | ❌ |
+| Delete task (`PENDING` only)        |  ✅   | ✅ (only if creator) | ❌ |
 
 **Lead status flow** (BDE only, enforced server-side):
 
@@ -187,7 +193,12 @@ Error (note: key is `status`, not `success`):
 - All IDs are MongoDB ObjectId strings. Invalid IDs → `400 "Invalid ID"`.
 - Populated references come back as `{ "_id": "...", "username": "..." }` (or `null`).
 - Passwords and refresh token hashes are never returned.
-- Pagination query params: `page` (default `1`), `limit` (default `20`, max `100`). Paginated responses include `page`, `limit`, `totalPages` and a total count.
+- Pagination query params: `page` (default `1`), `limit` (default `20`, max `100`; tasks default `10`).
+- Paginated responses now return a nested **`pagination`** object (breaking change from the earlier flat `page`/`limit`/`totalPages` keys):
+  - users: `pagination: { usersCount, page, limit, totalPages }`
+  - leads: `pagination: { page, limit, leadsCount, totalPages }`
+  - lead log: `pagination: { page, limit, totalPages, logsCount }`
+  - tasks: `pagination: { page, limit, totalTasks, totalPages }`
 - Search (`search`, and lead `source`) is a case-insensitive "contains" match.
 - Send real JSON booleans for `active` in `PATCH /users/:id` (see known issues).
 
@@ -218,9 +229,9 @@ curl -i -X POST http://localhost:5000/auth/login \
 | Method | URL                          | Roles          | Body / Query | Response data key |
 | ------ | ---------------------------- | -------------- | ------------ | ----------------- |
 | POST   | `/users/create`              | Admin          | `{ username (3–50), email, password (≥8), phone, role: "Manager" \| "BDE" }` | `newUserData` |
-| GET    | `/users`                     | Admin, Manager | query: `page`, `limit`, `search`, `userRole` (Manager\|BDE), `sortBy` (username\|email\|role\|createdAt\|updatedAt, default `createdAt`), `sortOrder` (asc\|desc, default `desc`), `active` (`true`\|`false`), `managerId` (admin only: list that manager's BDEs) | `users`, `usersCount`, `page`, `limit`, `totalPages` |
+| GET    | `/users`                     | Admin, Manager | query: `page`, `limit`, `search`, `userRole` (Manager\|BDE), `sortBy` (username\|email\|role\|createdAt\|updatedAt, default `createdAt`), `sortOrder` (asc\|desc, default `desc`), `active` (`true`\|`false`), `managerId` (admin only: list that manager's BDEs) | `users`, `pagination` |
 | GET    | `/users/profile`             | All            | –            | `userData` |
-| GET    | `/users/dashboard`           | All            | –            | `summary`, `recentLeads` (last 10), `recentActivities` (currently `[]`), `manager` (BDE only) |
+| GET    | `/users/dashboard`           | All            | –            | `summary`, `recentLeads` (last 10), `recentTasks` (last 10) |
 | GET    | `/users/:id`                 | Admin, Manager | –            | `userData` |
 | PATCH  | `/users/:id`                 | Admin, Manager | `{ role?, active? }` at least one. Managers can't send `role` | `updateUser` |
 | PATCH  | `/users/:id/assignManager`   | Admin          | `{ managerId }` (target must be a BDE, manager must have role Manager) | `userData` |
@@ -231,6 +242,7 @@ Notes:
 - Manager's `GET /users` only returns their own BDEs.
 - Deactivating a user (`active: false`) clears their refresh token.
 - Reassigning a BDE to a new manager sets `bdeId = null` on that BDE's open (not Won/Lost) leads.
+- `recentTasks` is scoped by role: Admin = all tasks, Manager = tasks on their leads, BDE = tasks assigned to them. (`recentActivities` and `manager` were removed from the dashboard response.)
 - Dashboard `summary` keys depend on role:
   - Admin: `totalLeads`, `wonLeads`, `lostLeads`, `unassignedLeads`, `totalManagers`, `totalBDEs`
   - Manager: `totalLeads`, `wonLeads`, `lostLeads`, `unassignedLeads`, `totalBDEs`
@@ -241,7 +253,7 @@ Notes:
 | Method | URL                  | Roles            | Body / Query | Response data key |
 | ------ | -------------------- | ---------------- | ------------ | ----------------- |
 | POST   | `/lead`              | Admin, Manager, BDE | `{ name, phone, source, email?, company? }` | `newLeadData` |
-| GET    | `/lead`              | All              | query: `page`, `limit`, `search` (name/email/phone/company), `status`, `source`, `managerId`, `bdeId` (both admin only), `sortBy` (name\|email\|phone\|company\|source\|status\|createdAt\|updatedAt), `sortOrder` (default `desc`) | `leadsData`, `leadsCount`, `page`, `limit`, `totalPages` |
+| GET    | `/lead`              | All              | query: `page`, `limit`, `search` (name/email/phone/company), `status`, `source`, `managerId`, `bdeId` (both admin only), `sortBy` (name\|email\|phone\|company\|source\|status\|createdAt\|updatedAt), `sortOrder` (default `desc`) | `leadsData`, `pagination` |
 | GET    | `/lead/:id`          | All              | –            | `leadData` |
 | PATCH  | `/lead/:id/assign`   | Admin, Manager   | **exactly one of** `{ managerId }` (Admin) or `{ bdeId }` (Manager) | `leadData` |
 | PATCH  | `/lead/:id/update`   | Manager, BDE     | any of `name` (3–100), `email`, `phone` (10–15), `company` (≤100), `source`. Unknown keys rejected | `updatedLeadData` |
@@ -261,10 +273,40 @@ The log is the history of a lead. System entries are created automatically (crea
 | Method | URL              | Roles                 | Body / Query | Response data key |
 | ------ | ---------------- | --------------------- | ------------ | ----------------- |
 | POST   | `/leadLog/:id`   | BDE (must own the lead) | `{ note }` (1–1000 chars) | `newLeadLog` |
-| GET    | `/leadLog/:id`   | All (Manager/BDE must own the lead) | query: `page`, `limit`, `source` (`system`\|`BDE`), `sortOrder` | `leadLogs`, `logsCount`, `page`, `limit`, `totalPages` |
+| GET    | `/leadLog/:id`   | All (Manager/BDE must own the lead) | query: `page`, `limit`, `source` (`system`\|`BDE`), `sortOrder` | `leadLogs`, `pagination` |
 
-`:id` is the **lead** id.
-System `action` values: `LEAD_CREATED`, `LEAD_UPDATED`, `MANAGER_ASSIGNED`, `BDE_ASSIGNED`, `MANAGER_REASSIGNED`, `BDE_REASSIGNED`, `STATUS_CHANGED`.
+`:id` is the **lead** id. Logs are sorted by `createdAt` (`sortOrder`, default `desc`).
+
+Every log item now includes a ready-to-display **`message`** string built on the server (for example `"Carol changed lead status from New to Contacted"`). For BDE notes, `message` is the note text. The frontend can just render `message` and use `performedBy.username` / `createdAt` for the rest.
+
+System `action` values: `LEAD_CREATED`, `LEAD_UPDATED`, `MANAGER_ASSIGNED`, `BDE_ASSIGNED`, `MANAGER_REASSIGNED`, `BDE_REASSIGNED`, `STATUS_CHANGED`, `TASK_CREATED`, `TASK_UPDATED`, `TASK_STATUS_CHANGED`, `TASK_DELETED`.
+
+Renamed fields: `fromStatus` / `toStatus` are now `fromLeadStatus` / `toLeadStatus`. Task logs carry `taskId` (populated with `title`), `fromTaskStatus`, `toTaskStatus`.
+Note: `TASK_DELETED` logs have no `taskId`, so their message says `deleted task 'a task'`.
+
+### Tasks: `/tasks` 🔒
+
+Follow-up tasks on a lead, assigned to the BDE who owns that lead.
+
+> Careful with `:id`: on `GET /tasks/:id` it is the **lead** id (list that lead's tasks). On every other `:id` route it is the **task** id.
+
+| Method | URL                      | Roles          | Body / Query | Response data key |
+| ------ | ------------------------ | -------------- | ------------ | ----------------- |
+| POST   | `/tasks`                 | Admin, Manager | `{ leadId, assignedTo, title (3–150), deadline, note? (≤500) }`. `deadline` must be a future date (ISO string works) | `taskData` |
+| GET    | `/tasks/:id` (lead id)   | All            | query: `page`, `limit` (default `10`, max `100`), `status` (`PENDING`\|`DONE`\|`CANCELLED`), `search` (title only), `overdue` (`true`) | `tasks`, `pagination` |
+| PATCH  | `/tasks/:id/status`      | BDE            | `{ status: "DONE" \| "CANCELLED" }` | `taskData` |
+| PATCH  | `/tasks/:id/update`      | Admin, Manager | any of `title`, `deadline`, `note` (at least one, unknown keys rejected). Only the user who created the task can edit it | `taskData` |
+| DELETE | `/tasks/:id/delete`      | Admin, Manager | – (Admin, or the creator; `PENDING` tasks only) | `taskTitle` |
+
+Rules enforced by the server:
+- `assignedTo` must be the BDE currently assigned to the lead (`403` otherwise); the lead must not be `Won`/`Lost` (`409`); a Manager can only create tasks on their own leads.
+- Tasks are returned sorted by `deadline` ascending, with `leadId`, `assignedTo`, `createdBy` populated (`_id` + `name` / `username`).
+- `status` is only `PENDING`, `DONE` or `CANCELLED`. Overdue is **not** a status. Use the `isOverdue` boolean: a cron job (every 5 min) sets `isOverdue = true` on `PENDING` tasks whose deadline has passed, so it can lag by up to 5 minutes.
+- Show "overdue" in the UI only when `status === "PENDING" && isOverdue`. A task marked `DONE` after it was flagged keeps `isOverdue: true`.
+- `overdue=true` filters overdue tasks. `overdue=false` is currently ignored (it does not filter).
+- Changing `deadline` resets `isOverdue` and `reminderSent` to `false`.
+- Finished tasks (`DONE` / `CANCELLED`) can't be edited or changed again.
+- Every create / update / status change / delete writes a lead log entry.
 
 ---
 
@@ -288,11 +330,22 @@ createdBy* (→ User), lastUpdatedBy (→ User)
 createdAt, updatedAt
 ```
 
+**Task**
+```
+leadId* (→ Lead), assignedTo* (→ User, the BDE), createdBy* (→ User)
+title* (≤150), deadline*, note (≤500)
+status: PENDING | DONE | CANCELLED   (default PENDING)
+isOverdue (default false, maintained by cron), reminderSent (default false, reserved for notifications)
+createdAt, updatedAt
+```
+
 **LeadLog**
 ```
 leadId* (→ Lead), source*: "system" | "BDE", performedBy (→ User)
-system: action*, fromStatus, toStatus, previousAssignee, newAssignee
+system: action*, fromLeadStatus, toLeadStatus, previousAssignee, newAssignee
+task:   taskId (→ Task, required for TASK_* actions), fromTaskStatus, toTaskStatus
 BDE:    note*
+performedBy* is required on every entry
 createdAt, updatedAt
 ```
 
@@ -304,25 +357,32 @@ _Update this section before each commit/push._
 
 **Done**
 - Auth (access + refresh token with rotation), role guard
-- User management, manager ↔ BDE assignment, role-based dashboard
+- User management, manager ↔ BDE assignment, role-based dashboard (now with recent tasks)
 - Lead CRUD, assignment, status flow, search/filter/pagination
-- Lead log (system + BDE notes)
+- Lead log (system + BDE notes + task events) with server-built `message`
+- Tasks: create / list / status / update / delete, `isOverdue` flag via cron
 
 **Known issues / TODO**
 - [ ] `seedAdmin` doesn't pass `phone`, but `phone` is required on User, so seeding fails on a fresh database.
 - [ ] `createLeadService`: when a BDE creates a lead, `managerId` is set to the BDE's own id instead of the BDE's manager (`user.managerId`).
 - [ ] `authenticate` doesn't check `active`, and login doesn't either, so a deactivated user can still log in / use a live access token.
-- [ ] Lead log sort uses `createdBy` instead of `createdAt`, so `sortOrder` has no real effect.
 - [ ] `errorHandler` has no `return` after each `res.json`, so it falls through to the 500 response (headers-already-sent noise in logs).
 - [ ] `createHttpError("Unauthorized role", 4011)` in the dashboard service is a typo for `401`.
 - [ ] `PATCH /users/:id` uses `z.coerce.boolean()`, so the string `"false"` becomes `true`. Send a real boolean for now.
-- [ ] `deleteUserService` doesn't check for active leads yet; `deleteLeadService` doesn't clean up its logs.
-- [ ] Delete the pasted JWTs in the comments at the bottom of `src/lead/lead.routes.ts` before pushing.
+- [ ] Pasted JWTs are still in comments at the bottom of `src/user/user.service.ts` and `src/tasks/tasks.service.ts`. Delete them before pushing.
+- [ ] `deleteUserService` doesn't check for active leads/tasks yet; `deleteLeadService` doesn't delete the lead's logs or tasks.
+- [ ] When a lead is reassigned to another BDE/manager, its existing tasks keep the old `assignedTo`.
+- [ ] Task notifications ("deadline is near") aren't built yet. `reminderSent` is reserved for it.
+- [ ] `PATCH /tasks/:id/update` accepts a past `deadline` (create requires a future one).
+- [ ] `GET /tasks/:id?overdue=false` is ignored.
 - [ ] No `tsconfig.json` in the repo, so `npm run build` doesn't produce a build yet.
-- [ ] `recentActivities` in the dashboard is a placeholder (`[]`).
-- [ ] Optional / later: follow-ups and reminders, pagination on dashboard lists.
 
 **Unreleased changes**
-
-- here also a activity task and follow up work is pending
+- Added `/tasks` module and the overdue cron (every 5 min)
+- Lead log: task actions, `fromLeadStatus` / `toLeadStatus` rename, `message` field, sort fixed to `createdAt`
+- List responses now use a nested `pagination` object (users, leads, lead log, tasks)
+- Dashboard: `recentActivities` replaced by `recentTasks`; `manager` removed from the response
+- Removed the pasted JWTs from `lead.routes.ts`
+- Shared `ObjectId` zod helper moved to `shared.validator.ts`
 - a user delete and active diactive still not checks the pending or working leads so delete user at admin site still in pending
+<!-- - here also a activity task and follow up work is pending -->
