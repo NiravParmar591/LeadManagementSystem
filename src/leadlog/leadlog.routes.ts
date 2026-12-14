@@ -14,7 +14,7 @@ router.post("/:id",
     authorized(["BDE"]),
     centralVelidator<idInput>(idValidator, "params"),
     centralVelidator<createBdeLogInput>(createBdeLogValidator, "body"),
-    centralController<idInput & createBdeLogInput>(createBdeLogService)
+    centralController<idInput & createBdeLogInput>(createBdeLogService, 201)
 );
 
 router.get("/:id", 

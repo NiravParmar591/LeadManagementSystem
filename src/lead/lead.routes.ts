@@ -13,7 +13,7 @@ router.use(authenticate("Access"));
 router.post("/", 
     authorized(["Admin", "Manager", "BDE"]),
     centralVelidator<createLeadInput>(createLeadValidator, "body"),
-    centralController(createLeadService)
+    centralController(createLeadService, 201)
 );
 
 router.patch("/:id/assign",

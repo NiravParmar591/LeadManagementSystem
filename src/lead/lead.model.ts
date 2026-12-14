@@ -23,10 +23,10 @@ export interface ILead {
     updatedAt: Date;
 }
 
-export type LeadModel = Model<ILead>;
-export type LeadDoc = HydratedDocument<ILead>;
+export type ILeadModel = Model<ILead>;
+export type ILeadDoc = HydratedDocument<ILead>;
 
-const leadSchema = new Schema<ILead, LeadModel>({
+const leadSchema = new Schema<ILead, ILeadModel>({
     name: {
         type: String,
         required: true,
@@ -79,4 +79,4 @@ const leadSchema = new Schema<ILead, LeadModel>({
     }
 }, { timestamps: true, versionKey: false });
 
-export const Lead = mongoose.model<ILead, LeadModel>("Lead", leadSchema);
+export const Lead = mongoose.model<ILead, ILeadModel>("Lead", leadSchema);

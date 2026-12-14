@@ -11,6 +11,7 @@ import usersRoutes from "./user/user.routes";
 import leadRoutes from "./lead/lead.routes";
 import leadLogRoutes from "./leadlog/leadlog.routes";
 import tasksRoutes from "./tasks/tasks.routes";
+import followUpRoutes from "./followup/followup.routes";
 import { startTaskCron } from "./tasks/tasks.cron";
 
 const app: Express = express();
@@ -35,6 +36,7 @@ app.use("/users", usersRoutes);
 app.use("/lead", leadRoutes);
 app.use("/leadLog", leadLogRoutes);
 app.use("/tasks", tasksRoutes);
+app.use("/followup", followUpRoutes);
 
 app.use(errorHandler);
 

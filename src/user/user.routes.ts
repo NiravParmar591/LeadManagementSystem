@@ -14,7 +14,7 @@ router.use(authenticate("Access"));
 router.post("/create",
     authorized(["Admin"]),
     centralVelidator<createUserInput>(createUserValidator, "body"),
-    centralController<createUserInput>(createUserService)
+    centralController<createUserInput>(createUserService, 201)
 );
 
 router.get("/",

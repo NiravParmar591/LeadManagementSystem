@@ -1,4 +1,4 @@
-import { QueryFilter } from "mongoose";
+import { QueryFilter, Types } from "mongoose";
 import { completed_leads, COMPLETED_LEADS, Lead } from "../lead/lead.model";
 import { createHttpError, getSearchRegex, ServiceContext } from "../shared/shared";
 import { idInput } from "../shared/shared.validator";
@@ -41,6 +41,35 @@ export const readLeadTasksService = async ({ input: { id, search, status, page, 
     if (user.role === "BDE" && String(lead.bdeId) !== String(user._id)) throw createHttpError("You are not allowed to view tasks of this lead", 403);
 
     const filter: QueryFilter<ITask> = { leadId: lead._id };
+
+    if (status) filter.status = status;
+    if (search) filter.title = getSearchRegex(search);
+    if (overdue) filter.isOverdue = overdue;
+
+    const [tasks, totalTasks] = await Promise.all([
+        Task.find(filter).sort({ deadline: 1 }).skip((page - 1) * limit).limit(limit).populate(taskPopulate).lean(),
+        Task.countDocuments(filter),
+    ]);
+
+    return {
+        message: "Tasks fetched successfully",
+        pagination: { page, limit, totalTasks, totalPages: Math.ceil(totalTasks / limit) },
+        tasks
+    };
+};
+
+export const readTabTasksService = async ({ input: { search, status, page, limit, overdue }, user }: ServiceContext<readTasksInput>) => {
+    if (!user) throw createHttpError("Unauthorized", 401);
+
+    const filter: QueryFilter<ITask> = {};
+
+    if (user.role === "Manager") {
+        const managerTeamIds = await User.distinct("_id", { managerId: user._id });
+        filter.assignedTo = { $in: managerTeamIds as Types.ObjectId[] };
+    }
+    else if (user.role === "BDE") {
+        filter.assignedTo = user._id;
+    }
 
     if (status) filter.status = status;
     if (search) filter.title = getSearchRegex(search);
@@ -126,7 +155,3 @@ export const deleteTaskService = async ({ input: { id }, user }: ServiceContext<
         taskTitle: task.title
     };
 };
-
-// eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZiMTJkMDI5NmMyOWM5MWM1ZjAxMmVkNyIsImVtYWlsIjoiZGF2ZUBleGFtcGxlLmNvbSIsInJvbGUiOiJNYW5hZ2VyIiwiaWF0IjoxNzk3MDAxOTQ3LCJleHAiOjE3OTcwMDU1NDd9.Ga8VfclvDCcMwvKgjQSVpFfepyYalbrTXJK-QAF3amw - dave
-
-// eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZiMTJjZjljNmMyOWM5MWM1ZjAxMmVkNiIsImVtYWlsIjoiY2Fyb2xAZXhhbXBsZS5jb20iLCJyb2xlIjoiQkRFIiwiaWF0IjoxNzk3MDAyMzU0LCJleHAiOjE3OTcwMDU5NTR9.YdPVBxfu2GFo2eR5JNYmopfG4hf0EU5FsC3idP1m320 - carol

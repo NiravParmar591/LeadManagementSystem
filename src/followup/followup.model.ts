@@ -1,47 +1,58 @@
-import { Schema, model, type InferSchemaType } from "mongoose";
+import mongoose, { HydratedDocument, Model, Schema } from "mongoose";
 
 export const FOLLOWUPSTATUS = ["PENDING", "DONE", "CANCELLED"] as const;
 export type FollowUpStatus = (typeof FOLLOWUPSTATUS)[number];
 
-const followUpSchema = new Schema(
-  {
+export interface IFollowUp {
+    leadId: mongoose.Types.ObjectId
+    createdBy: mongoose.Types.ObjectId,
+    status: FollowUpStatus;
+    scheduledAt: Date;
+    note: string;
+    reminderSentAt: Date;
+    isOverdue: boolean;
+
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+export type IFollowUpModel = Model<IFollowUp>;
+export type IFollowUpDoc = HydratedDocument<IFollowUp>;
+
+const followUpSchema = new Schema<IFollowUp>({
     leadId: {
-      type: Schema.Types.ObjectId,
-      ref: "Lead",
-      required: true,
-      index: true,
+        type: mongoose.Types.ObjectId,
+        ref: "Lead",
+        required: true,
     },
     createdBy: {
-      type: Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
+        type: mongoose.Types.ObjectId,
+        ref: "User",
+        required: true,
     },
     status: {
-      type: String,
-      enum: FOLLOWUPSTATUS,
-      default: "PENDING",
-      required: true,
+        type: String,
+        enum: FOLLOWUPSTATUS,
+        default: "PENDING",
     },
     scheduledAt: {
-      type: Date,
-      required: true,
+        type: Date,
+        required: true,
     },
     note: {
-      type: String,
-      required: true,
-      trim: true,
-      maxlength: 500,
+        type: String,
+        required: true,
+        trim: true,
+        maxlength: 500,
     },
     reminderSentAt: {
-      type: Date,
-      default: null,
+        type: Date,
+        default: null,
     },
-  },
-  { timestamps: true },
-);
+    isOverdue: {
+        type: Boolean,
+        default: false
+    },
+}, { timestamps: true, versionKey: false });
 
-// used by the reminder cron
-followUpSchema.index({ status: 1, scheduledAt: 1 });
-
-export type FollowUp = InferSchemaType<typeof followUpSchema>;
-export const FollowUpModel = model("FollowUp", followUpSchema);
+export const FollowUp = mongoose.model<IFollowUp, IFollowUpModel>("FollowUp", followUpSchema);
