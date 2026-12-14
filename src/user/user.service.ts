@@ -208,7 +208,6 @@ export const dashbordService = async ({ user }: ServiceContext) => {
     else if (user?.role === "Manager") {
         const managerId = { managerId: user._id };
         const leadIds = await Lead.find({ managerId: user._id }).distinct("_id");
-        console.log(leadIds);
         data = await buildDashboard(
             { ...managerId },
             { leadId: { $in: leadIds } },

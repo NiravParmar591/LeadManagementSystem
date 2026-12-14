@@ -2,7 +2,7 @@ import { schedule } from "node-cron";
 import { Task } from "./tasks.model";
 
 export const startTaskCron = () => {
-    schedule("* * * * *", async () => {
+    schedule("*/5 * * * *", async () => {
         try {
             await Task.updateMany(
                 { status: "PENDING", isOverdue: false, deadline: { $lt: new Date() } },
