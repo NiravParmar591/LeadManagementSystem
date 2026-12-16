@@ -1,12 +1,14 @@
 import mongoose, { Schema, Model, HydratedDocument } from "mongoose";
 import { LeadStatus, LEADSTATUS } from "../lead/lead.model";
 import { TASK_STATUSES, TaskStatus } from "../tasks/tasks.model";
+import { FOLLOWUPSTATUS, FollowUpStatus } from "../followup/followup.model";
 
-export const SYSTEM_ACTIONS = [
-    "LEAD_CREATED", "LEAD_UPDATED", "MANAGER_ASSIGNED", "BDE_ASSIGNED", "MANAGER_REASSIGNED", "BDE_REASSIGNED", "STATUS_CHANGED",
-    "TASK_CREATED", "TASK_UPDATED", "TASK_STATUS_CHANGED", "TASK_DELETED",
-] as const;
+export const LEAD_ACTIONS = ["LEAD_CREATED", "LEAD_UPDATED", "MANAGER_ASSIGNED", "BDE_ASSIGNED", "MANAGER_REASSIGNED", "BDE_REASSIGNED", "STATUS_CHANGED"] as const;
+export const TASK_ACTIONS = ["TASK_CREATED", "TASK_UPDATED", "TASK_STATUS_CHANGED", "TASK_DELETED"] as const;
+export const FOLLOWUP_ACTIONS = ["FOLLOWUP_CREATED", "FOLLOWUP_STATUS_CHANGED", "FOLLOWUP_UPDATED", "FOLLOWUP_RESCHEDULED"] as const;
+export const SYSTEM_ACTIONS = [...LEAD_ACTIONS, ...TASK_ACTIONS, ...FOLLOWUP_ACTIONS];
 export type SystemAction = (typeof SYSTEM_ACTIONS)[number];
+export type FollowUpActions = (typeof FOLLOWUP_ACTIONS)[number];
 
 export type LogSource = "system" | "BDE";
 
@@ -29,6 +31,11 @@ export interface ILeadLog {
     toTaskStatus: TaskStatus;
     taskId: mongoose.Types.ObjectId;
 
+    // Follow up
+    followUpId: mongoose.Types.ObjectId,
+    fromFollowUpStatus: FollowUpStatus,
+    toFollowUpStatus: FollowUpStatus,
+
     // bde logs
     note?: string;
     createdAt?: Date;
@@ -42,7 +49,11 @@ const leadLogSchema = new Schema<ILeadLog, ILeadLogModel>({
     leadId: { type: mongoose.Types.ObjectId, ref: "Lead", required: true },
     source: { type: String, enum: ["system", "BDE"], required: true },
     // performedBy should be requried: true for each thing
-    performedBy: { type: mongoose.Types.ObjectId, ref: "User", required: true, default: null },
+    performedBy: {
+        type: mongoose.Types.ObjectId,
+        ref: "User",
+        required: true
+    },
 
     action: {
         type: String,
@@ -60,6 +71,11 @@ const leadLogSchema = new Schema<ILeadLog, ILeadLogModel>({
     taskId: { type: mongoose.Types.ObjectId, ref: "Task", required: function (this: ILeadLog) { return this.action?.startsWith("TASK_") ?? false; } },
     fromTaskStatus: { type: String, enum: TASK_STATUSES },
     toTaskStatus: { type: String, enum: TASK_STATUSES },
+
+    // Follow up
+    followUpId: { type: mongoose.Types.ObjectId, ref: "FollowUp", required: function (this: ILeadLog) { return this.action?.startsWith("FOLLOWUP_") ?? false; } },
+    fromFollowUpStatus: { type: String, enum: FOLLOWUPSTATUS },
+    toFollowUpStatus: { type: String, enum: FOLLOWUPSTATUS },
 
     note: {
         type: String,

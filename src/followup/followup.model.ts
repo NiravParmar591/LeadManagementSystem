@@ -10,7 +10,7 @@ export interface IFollowUp {
     scheduledAt: Date;
     title: string;
     note: string;
-    reminderSentAt: Date;
+    reminderSentAt: Date | null;
     isOverdue: boolean;
 
     createdAt: Date;

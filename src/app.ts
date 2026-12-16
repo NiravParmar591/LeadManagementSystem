@@ -13,6 +13,7 @@ import leadLogRoutes from "./leadlog/leadlog.routes";
 import tasksRoutes from "./tasks/tasks.routes";
 import followUpRoutes from "./followup/followup.routes";
 import { startTaskCron } from "./tasks/tasks.cron";
+import { startFollowUpCron } from "./followup/followup.cron";
 
 const app: Express = express();
 
@@ -21,6 +22,7 @@ const app: Express = express();
     await seedAdmin();
 })();
 startTaskCron();
+startFollowUpCron();
 
 const allowedOrigins = ["http://localhost:5910", envConfig.FRONTEND_URL];
 

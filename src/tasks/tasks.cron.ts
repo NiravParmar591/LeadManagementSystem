@@ -9,7 +9,7 @@ export const startTaskCron = () => {
                 { $set: { isOverdue: true } }
             );
         } catch (error) {
-            console.log("Task cron error")
+            console.log("Task cron error");
             console.log(error);
         }
     });

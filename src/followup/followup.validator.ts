@@ -6,10 +6,11 @@ export const createFollowUpValidator = z.object({
         .date({
             error: (iss): string => iss.input === undefined ? "Scheduled is required" : "Invalid scheduled date",
         })
-        .refine((d) => d.getTime() > Date.now(), "Deadline must be in the future"),
-    note: z.string({
-        error: (issue) => issue.input === undefined ? "note is required" : "note must be a string"
-    })
+        .refine((d) => d.getTime() > Date.now(), "schedule date must be in the future"),
+    note: z
+        .string({
+            error: (issue) => issue.input === undefined ? "note is required" : "note must be a string"
+        })
         .trim()
         .min(1, "note is required")
         .max(500, "note cannot exceed 500 characters"),
@@ -46,6 +47,20 @@ export const updateFollowUpStatusValidator = z.object({
     })
 }).strict();
 
+export const updateFollowUpValidator = createFollowUpValidator.pick({ title: true, note: true }).partial().refine((data) => Object.keys(data).length > 0, {
+    message: "Provide at least one of title or note",
+});
+
+export const resheduleFollowUpValidator = z.object({
+    rescheduledAt: z.coerce
+    .date({
+        error: (iss): string => iss.input === undefined ? "rescheduled date is required" : "Invalid rescheduled date",
+    })
+    .refine((d) => d.getTime() > Date.now(), "reshedule date must be in the future"),
+});
+
 export type createFollowUpInput = z.infer<typeof createFollowUpValidator>;
 export type getFollowUpsInput = z.infer<typeof getFollowUpsValidator>;
 export type updateFollowUpStatusInput = z.infer<typeof updateFollowUpStatusValidator>;
+export type updateFollowUpInput = z.infer<typeof updateFollowUpValidator>;
+export type resheduleFollowUpInput = z.infer<typeof resheduleFollowUpValidator>;

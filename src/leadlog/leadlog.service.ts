@@ -4,43 +4,45 @@ import { Lead, LeadStatus } from "../lead/lead.model";
 import { createHttpError, ServiceContext } from "../shared/shared";
 import { createBdeLogInput, getLogsInput } from "./leadlog.validator";
 import { idInput } from "../shared/shared.validator";
-import { ITask, TaskStatus } from "../tasks/tasks.model";
-import { IUser } from "../user/user.model";
+import { TaskStatus } from "../tasks/tasks.model";
+import { FollowUpStatus } from "../followup/followup.model";
 
 type BaseSystemInput = {
     leadId: mongoose.Types.ObjectId;
     note?: string;
+    performedBy: mongoose.Types.ObjectId;
 };
 type systemLogInput = (BaseSystemInput & {
     action: "LEAD_CREATED" | "LEAD_UPDATED";
-    performedBy: mongoose.Types.ObjectId;
 }) | (BaseSystemInput & {
     action: "MANAGER_ASSIGNED" | "BDE_ASSIGNED";
-    performedBy: mongoose.Types.ObjectId;
     newAssignee: mongoose.Types.ObjectId;
 }) | (BaseSystemInput & {
     action: "MANAGER_REASSIGNED" | "BDE_REASSIGNED";
-    performedBy: mongoose.Types.ObjectId;
     previousAssignee: mongoose.Types.ObjectId;
     newAssignee: mongoose.Types.ObjectId;
 }) | (BaseSystemInput & {
     action: "STATUS_CHANGED";
-    performedBy: mongoose.Types.ObjectId;
     fromLeadStatus: LeadStatus;
     toLeadStatus: LeadStatus;
 }) | (BaseSystemInput & {
     action: "TASK_CREATED" | "TASK_UPDATED";
-    performedBy: mongoose.Types.ObjectId;
     taskId: mongoose.Types.ObjectId;
 }) | (BaseSystemInput & {
     action: "TASK_DELETED";
-    performedBy: mongoose.Types.ObjectId;
 }) | (BaseSystemInput & {
     action: "TASK_STATUS_CHANGED";
-    performedBy: mongoose.Types.ObjectId;
     fromTaskStatus: TaskStatus;
     toTaskStatus: TaskStatus;
     taskId: mongoose.Types.ObjectId;
+}) | (BaseSystemInput & {
+    action: "FOLLOWUP_CREATED" | "FOLLOWUP_UPDATED" | "FOLLOWUP_RESCHEDULED";
+    followUpId: mongoose.Types.ObjectId;
+}) | (BaseSystemInput & {
+    action: "FOLLOWUP_STATUS_CHANGED";
+    followUpId: mongoose.Types.ObjectId;
+    fromFollowUpStatus: FollowUpStatus;
+    toFollowUpStatus: FollowUpStatus;
 });
 
 const logPopulate = [
@@ -49,12 +51,14 @@ const logPopulate = [
     { path: "previousAssignee", select: "username" },
     { path: "newAssignee", select: "username" },
     { path: "taskId", select: "title" },
+    { path: "followUpId", select: "title" },
 ];
 
 type PopulatedLog = Omit<ILeadLog, "performedBy" | "newAssignee" | "taskId"> & {
     performedBy: { username: string } | null;
     newAssignee?: { username: string } | null;
     taskId: { title: string } | null;
+    followUpId: { title: string } | null;
 };
 
 const buildLogMessage = (log: PopulatedLog): string => {
@@ -63,6 +67,7 @@ const buildLogMessage = (log: PopulatedLog): string => {
     const performedByUserName = log.performedBy?.username ?? "Someone";
     const newAssigneeUserName = log.newAssignee?.username ?? "a user";
     const taskTitle = log.taskId?.title ?? "a task";
+    const followUpTitle = log.followUpId?.title ?? "a follow up";
 
     if (log.action === "LEAD_CREATED") return performedByUserName + " created the lead";
     else if (log.action === "LEAD_UPDATED") return performedByUserName + " updated the lead";
@@ -73,6 +78,10 @@ const buildLogMessage = (log: PopulatedLog): string => {
     else if (log.action === "TASK_UPDATED") return performedByUserName + " updated task '" + taskTitle + "'";
     else if (log.action === "TASK_STATUS_CHANGED") return performedByUserName + " marked task '" + taskTitle + "' as " + log.toTaskStatus;
     else if (log.action === "TASK_DELETED") return performedByUserName + " deleted task '" + taskTitle + "'";
+    else if (log.action === "FOLLOWUP_CREATED") return performedByUserName + " created follow up '" + followUpTitle + "'";
+    else if (log.action === "FOLLOWUP_UPDATED") return performedByUserName + " updated follow up '" + followUpTitle + "'";
+    else if (log.action === "FOLLOWUP_RESCHEDULED") return performedByUserName + " rescheduled follow up '" + followUpTitle + "'";
+    else if (log.action === "FOLLOWUP_STATUS_CHANGED") return performedByUserName + " marked follow up '" + followUpTitle + "' as " + log.toFollowUpStatus;
 
     return "";
 };
