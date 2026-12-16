@@ -6,7 +6,7 @@ import { FollowUp, IFollowUp } from "./followup.model";
 import { followUpPopulate } from "./followup.populate";
 import { createFollowUpInput, getFollowUpsInput, updateFollowUpStatusInput } from "./followup.validator";
 
-export const createFollowUpService = async ({ input: { id, scheduledAt, note }, user }: ServiceContext<idInput & createFollowUpInput>) => {
+export const createFollowUpService = async ({ input: { id, scheduledAt, note, title }, user }: ServiceContext<idInput & createFollowUpInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
 
     const lead = await Lead.findById(id);
@@ -14,7 +14,7 @@ export const createFollowUpService = async ({ input: { id, scheduledAt, note }, 
 
     if (String(lead.bdeId) !== String(user._id)) throw createHttpError("This is not your lead", 403);
 
-    const newFollowUp = new FollowUp({ scheduledAt, note, createdBy: user._id, leadId: lead._id });
+    const newFollowUp = new FollowUp({ scheduledAt, note, title, createdBy: user._id, leadId: lead._id });
     await newFollowUp.save();
     await newFollowUp.populate(followUpPopulate);
 

@@ -8,6 +8,7 @@ export interface IFollowUp {
     createdBy: mongoose.Types.ObjectId,
     status: FollowUpStatus;
     scheduledAt: Date;
+    title: string;
     note: string;
     reminderSentAt: Date;
     isOverdue: boolean;
@@ -38,6 +39,12 @@ const followUpSchema = new Schema<IFollowUp>({
     scheduledAt: {
         type: Date,
         required: true,
+    },
+    title: {
+        type: String,
+        required: true,
+        trim: true,
+        maxlength: 150
     },
     note: {
         type: String,

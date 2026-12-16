@@ -13,6 +13,14 @@ export const createFollowUpValidator = z.object({
         .trim()
         .min(1, "note is required")
         .max(500, "note cannot exceed 500 characters"),
+    title: z
+        .string({
+            error: (issue) =>
+                issue.input === undefined ? "title is required" : "title must be a string",
+        })
+        .trim()
+        .min(1, "title cannot be empty")
+        .max(150, "title cannot exceed 150 characters"),
 }).strict();
 
 export const getFollowUpsValidator = z.object({

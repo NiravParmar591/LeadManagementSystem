@@ -7,11 +7,12 @@ export const createTaskValidator = z.object({
     assignedTo: ObjectId("AssigneTo"),
     title: z
         .string({
-            error: "Title is required",
+            error: (issue) =>
+                issue.input === undefined ? "title is required" : "title must be a string",
         })
         .trim()
-        .min(3, "Title must be at least 3 characters")
-        .max(150, "Title must not exceed 150 characters"),
+        .min(1, "title cannot be empty")
+        .max(150, "title cannot exceed 150 characters"),
     deadline: z.coerce
         .date({
             error: (iss): string => iss.input === undefined ? "Deadline is required" : "Invalid deadline date",
@@ -50,10 +51,14 @@ export const updateTaskStatusValidator = z.object({
 });
 
 export const updateTaskValidator = z.object({
-    title: z.string({ error: "Title is required" })
+    title: z
+        .string({
+            error: (issue) =>
+                issue.input === undefined ? "title is required" : "title must be a string",
+        })
         .trim()
-        .min(3, { error: "Title must be at least 3 characters" })
-        .max(150, { error: "Title cannot exceed 150 characters" })
+        .min(1, "title cannot be empty")
+        .max(150, "title cannot exceed 150 characters")
         .optional(),
     deadline: z.coerce.date({
         error: "Valid deadline is required"
