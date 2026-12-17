@@ -2,7 +2,7 @@ import { QueryFilter, Types } from "mongoose";
 import { ILead, Lead } from "../lead/lead.model";
 import { createHttpError, getSearchRegex, ServiceContext } from "../shared/shared";
 import { idInput } from "../shared/shared.validator";
-import User, { IUser, Role } from "./user.model";
+import User, { IUser } from "./user.model";
 import { createUserInput, filterGetUserAdminInput, managerIdInput, updateUserInput } from "./user.validator";
 import { userPopulate } from "./user.populate";
 import { leadPopulate } from "../lead/lead.populate";

@@ -1,4 +1,4 @@
-import { envConfig } from "../config/envConfig";
+import { envConfig } from "../../config/envConfig";
 import User from "./user.model";
 
 export const seedAdmin = async () => {

@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { authenticate, authorized } from "../auth/auth.middleware";
-import { centralVelidator } from "../../shared/shared.middleware";
+import { centralVelidator } from "../shared/shared.middleware";
 import { assignLeadInput, assignLeadValidator, createLeadInput, createLeadValidator, GetLeadInput, getLeadValidator, UpdateLeadInput, UpdateLeadStatusInput, updateLeadStatusValidator, updateLeadValidator } from "./lead.validator";
-import { centralController } from "../../shared/shared.controller";
+import { centralController } from "../shared/shared.controller";
 import { assignLeadService, createLeadService, deleteLeadService, readLeadService, readLeadsService, updateLeadService, updateLeadStatusService } from "./lead.service";
-import { idInput, idValidator } from "../../shared/shared.validator";
+import { idInput, idValidator } from "../shared/shared.validator";
 
 const router: Router = Router();
 

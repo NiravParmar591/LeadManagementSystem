@@ -1,4 +1,4 @@
-import { envConfig } from "../config/envConfig";
+import { envConfig } from "../../config/envConfig";
 import { createHttpError, genToken, ServiceContext, genHash } from "../shared/shared";
 
 import User from "../user/user.model";

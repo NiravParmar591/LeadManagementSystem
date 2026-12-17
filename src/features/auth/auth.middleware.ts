@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { envConfig } from "../config/envConfig";
+import { envConfig } from "../../config/envConfig";
 import { createHttpError } from "../shared/shared";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import User, { Role } from "../user/user.model";

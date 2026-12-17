@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { Service } from "../shared/shared";
-import { envConfig } from "../config/envConfig";
+import { envConfig } from "../../config/envConfig";
 
 export const authController = <ServiceInputType>(service: Service<ServiceInputType>, statusCode: number = 200) => async (req: Request, res: Response, next: NextFunction) => {
     console.log(req.input);

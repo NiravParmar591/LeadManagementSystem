@@ -1,19 +1,19 @@
 import express, { Express } from "express";
 import { connectDB } from "./config/dbConfig";
-import { errorHandler } from "./shared/errorHandler";
+import { errorHandler } from "./features/shared/errorHandler";
 import cookieParser from "cookie-parser";
-import { seedAdmin } from "./user/user.seed";
+import { seedAdmin } from "./features/user/user.seed";
 import { envConfig } from "./config/envConfig";
 import cors from "cors";
 
-import authRoutes from "./auth/auth.router";
-import usersRoutes from "./user/user.routes";
-import leadRoutes from "./lead/lead.routes";
-import leadLogRoutes from "./leadlog/leadlog.routes";
-import tasksRoutes from "./tasks/tasks.routes";
-import followUpRoutes from "./followup/followup.routes";
-import { startTaskCron } from "./tasks/tasks.cron";
-import { startFollowUpCron } from "./followup/followup.cron";
+import authRoutes from "./features/auth/auth.router";
+import usersRoutes from "./features/user/user.routes";
+import leadRoutes from "./features/lead/lead.routes";
+import leadLogRoutes from "./features/leadlog/leadlog.routes";
+import tasksRoutes from "./features/tasks/tasks.routes";
+import followUpRoutes from "./features/followup/followup.routes";
+import { startTaskCron } from "./features/tasks/tasks.cron";
+import { startFollowUpCron } from "./features/followup/followup.cron";
 
 const app: Express = express();
 
