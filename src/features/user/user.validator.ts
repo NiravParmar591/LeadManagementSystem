@@ -68,9 +68,7 @@ export const updateUserValidator = z.object({
     role: z.enum(["Manager", "BDE"], {
         error: "Role must be either Manager or BDE"
     }).optional(),
-    active: z.coerce.boolean({
-        error: "Active must be a boolean"
-    }).optional()
+    active: z.enum(["true", "false"], { error: "Active must be either true or false" }).transform(value => value === "true").optional(),
 }).refine(
     (data) => data.role !== undefined || data.active !== undefined, {
     error: "At least one field is required"

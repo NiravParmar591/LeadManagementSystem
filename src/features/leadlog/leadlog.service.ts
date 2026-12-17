@@ -73,6 +73,8 @@ const buildLogMessage = (log: PopulatedLog): string => {
     else if (log.action === "LEAD_UPDATED") return performedByUserName + " updated the lead";
     else if (log.action === "MANAGER_ASSIGNED") return performedByUserName + " assigned manager " + newAssigneeUserName;
     else if (log.action === "BDE_ASSIGNED") return performedByUserName + " assigned BDE " + newAssigneeUserName;
+    else if (log.action === "MANAGER_REASSIGNED") return performedByUserName + " reassigned manager " + newAssigneeUserName;
+    else if (log.action === "BDE_REASSIGNED") return performedByUserName + " reassigned BDE " + newAssigneeUserName;
     else if (log.action === "STATUS_CHANGED") return performedByUserName + " changed lead status from " + log.fromLeadStatus + " to " + log.toLeadStatus;
     else if (log.action === "TASK_CREATED") return performedByUserName + " created task '" + taskTitle + "'";
     else if (log.action === "TASK_UPDATED") return performedByUserName + " updated task '" + taskTitle + "'";

@@ -31,7 +31,7 @@ export const createLeadService = async ({ input: { name, email, phone, company, 
         managerId = String(user._id);
     }
     else if (user.role === "BDE") {
-        managerId = String(user._id);
+        managerId = user.managerId ? String(user.managerId) : null;
         bdeId = String(user._id);
     }
 
@@ -134,7 +134,7 @@ export const readLeadsService = async ({ input: { page, limit, search, source, s
     if (status) filter.status = status;
 
     const [leads, leadsCount] = await Promise.all([
-        Lead.find(filter).sort({ [sortBy as string]: sortOrder === "asc" ? 1 : -1, _id: 1 }).skip((page - 1) * limit).limit(limit).populate(leadPopulate).lean(),
+        Lead.find(filter).sort({ [sortBy as string]: (sortOrder === "asc" ? 1 : -1), _id: 1 }).skip((page - 1) * limit).limit(limit).populate(leadPopulate).lean(),
         Lead.countDocuments(filter)
     ]);
 

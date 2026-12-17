@@ -37,6 +37,8 @@ export const authenticate = (TType: tokenType) => async (req: Request, res: Resp
             return next(createHttpError("Invalid Refresh token", 401));
         }
     }
+    
+    if (!user.active) throw createHttpError("Your account has been deactivated", 403);
 
     req.user = user;
     next();

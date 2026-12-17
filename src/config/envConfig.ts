@@ -1,4 +1,4 @@
-import { createHttpError } from "../shared/shared";
+import { createHttpError } from "../features/shared/shared";
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -13,6 +13,7 @@ interface envConfig {
     ADMIN_USERNAME: string;
     ADMIN_EMAIL: string;
     ADMIN_PASSWORD: string;
+    ADMIN_PHONE: string;
     FRONTEND_URL: string;
 }
 
@@ -34,5 +35,6 @@ export const envConfig: envConfig = {
     ADMIN_USERNAME: genEnv("ADMIN_USERNAME"),
     ADMIN_EMAIL: genEnv("ADMIN_EMAIL"),
     ADMIN_PASSWORD: genEnv("ADMIN_PASSWORD"),
+    ADMIN_PHONE: genEnv("ADMIN_PHONE"),
     FRONTEND_URL: genEnv("FRONTEND_URL")
 };

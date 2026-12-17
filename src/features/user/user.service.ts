@@ -125,7 +125,7 @@ export const updateUserService = async ({ input: { id, role, active }, user }: S
     if (role !== undefined && updateUser.role !== role) updateUser.role = role;
     if (active !== undefined && updateUser.active !== active) {
         updateUser.refreshTokenHash = null;
-        updateUser.active = active;
+        updateUser.active = active; 
     }
 
     if (updateUser.isModified()) {

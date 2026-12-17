@@ -7,6 +7,7 @@ import { loginInput } from "./auth.validator";
 export const loginService = async ({ input: { email, password } }: ServiceContext<loginInput>) => {
     const existUser = await User.findOne({ email: email }).select("+password");
     if (!existUser || !(await existUser.checkPassword(password))) throw createHttpError("Invalid email or password", 401);
+    if (!existUser.active) throw createHttpError("Your account has been deactivated", 403);
 
     const accToken = genToken({
         id: existUser._id,

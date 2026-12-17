@@ -56,7 +56,7 @@ export const getLeadValidator = z.object({
     bdeId: ObjectId("BDE").optional(),
     sortBy: z.enum(["name", "email", "phone", "company", "source", "status", "createdAt", "updatedAt"], {
         error: "Invalid sort field",
-    }).optional(),
+    }).default("createdAt").optional(),
     sortOrder: z.enum(["asc", "desc"], {
         error: "Sort order must be either asc or desc",
     }).default("desc")
