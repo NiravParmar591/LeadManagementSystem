@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LEADSTATUS } from "./lead.model";
-import { ObjectId } from "../shared/shared.validator";
+import { ObjectId } from "../../shared/shared.validator";
 
 export const createLeadValidator = z.object({
     name: z.string({ error: "Lead name is required" }).trim().min(1, "Lead name cannot be empty"),

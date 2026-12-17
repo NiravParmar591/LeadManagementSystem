@@ -248,7 +248,3 @@ export const dashbordService = async ({ user }: ServiceContext) => {
         ...data
     }
 };
-
-// eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZiMTJjZjljNmMyOWM5MWM1ZjAxMmVkNiIsImVtYWlsIjoiY2Fyb2xAZXhhbXBsZS5jb20iLCJyb2xlIjoiQkRFIiwiaWF0IjoxNzk2OTYxNDY1LCJleHAiOjE3OTY5NjUwNjV9.ZsGZwbQahU0IFEQzyddvQHj_5CVdFaqt6FYAUcLREE4
-
-// eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZiMTE3OWJmZTU0YTYzNmE4MWM4NDAxZSIsImVtYWlsIjoibWFubnlAZ21haWwuY29tIiwicm9sZSI6IkFkbWluIiwiaWF0IjoxNzk2OTYxNDk4LCJleHAiOjE3OTY5NjUwOTh9.Rx5d280GO8tHGkIS7ZCFboHLkkriP_1lk1wiAEUPpnY

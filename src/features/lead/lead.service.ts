@@ -1,10 +1,10 @@
 import { QueryFilter } from "mongoose";
-import { createHttpError, getSearchRegex, ServiceContext } from "../shared/shared";
-import { idInput } from "../shared/shared.validator";
+import { createHttpError, getSearchRegex, ServiceContext } from "../../shared/shared";
+import { idInput } from "../../shared/shared.validator";
 import User from "../user/user.model";
 import { ILead, Lead, LeadStatus } from "./lead.model";
 import { assignLeadInput, createLeadInput, GetLeadInput, UpdateLeadInput, UpdateLeadStatusInput } from "./lead.validator";
-import { createSystemLog } from "../leadlog/leadlog.service";
+import { createSystemLog } from "../../leadlog/leadlog.service";
 import { leadPopulate } from "./lead.populate";
 
 const allowedLeadStatus: Record<LeadStatus, LeadStatus[]> = {

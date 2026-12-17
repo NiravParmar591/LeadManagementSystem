@@ -1,5 +1,5 @@
 import { Request } from "express";
-import { IUserDoc } from "../user/user.model";
+import { IUserDoc } from "../features/user/user.model";
 
 declare global {
     namespace Express {
