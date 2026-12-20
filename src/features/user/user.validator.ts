@@ -5,20 +5,19 @@ import { ObjectId } from "../shared/shared.validator";
 export const createUserValidator = z.object({
     username: z
         .string({
-            error: "Username is requried"
-        }).min(3, "Username must be at least 3 characters").max(50, "Username must not exceed 50 characters").trim(),
+            error: "Username is required"
+        }).trim().min(3, "Username must be at least 3 characters").max(50, "Username must not exceed 50 characters").trim(),
     email: z
-        .string({
-            error: (iss): string => iss.input === undefined ? "Email is requried" : "Invalid email address"
-        }).trim().toLowerCase(),
+        .email({ error: (iss) => iss.input === undefined ? "Email is required" : "Invalid email address" })
+        .trim().toLowerCase(),
     password: z
         .string({
-            error: "Password is requried"
+            error: "Password is required"
         }).min(8, "Password must be at least 8 characters"),
     phone: z
         .string({
             error: "Phone number is required"
-        }).trim().min(1, "Phone number cannot be empty"),
+        }).trim().regex(/^\d{10}$/, "Invalid phone number"),
     role: z.enum(["Manager", "BDE"], {
         message: "Role must be either Manager or BDE",
     }),
@@ -74,11 +73,31 @@ export const updateUserValidator = z.object({
     error: "At least one field is required"
 });
 
+export const updateProfileValidator = z.object({
+    username: z
+        .string().trim().min(3, "Username must be at least 3 characters").max(50, "Username must not exceed 50 characters").trim().optional(),
+    email: z
+        .email({ error: (iss) => iss.input === undefined ? "Email is required" : "Invalid email address" })
+        .trim()
+        .toLowerCase().optional(),
+    phone: z
+        .string().trim().regex(/^\d{10}$/, "Invalid phone number").optional()
+}).strict().refine(
+    (data) => Object.keys(data).length > 0,
+    { message: "At least one field is required" }
+);
+
 export const managerIdValidator = z.object({
     managerId: ObjectId("Manager")
+});
+
+export const deleteUserValidator = z.object({
+    reassignToId: ObjectId("ReassignToId").optional()
 });
 
 export type createUserInput = z.infer<typeof createUserValidator>;
 export type filterGetUserAdminInput = z.infer<typeof filterGetUserAdminValidator>;
 export type updateUserInput = z.infer<typeof updateUserValidator>;
+export type updateProfileInput = z.infer<typeof updateProfileValidator>;
 export type managerIdInput = z.infer<typeof managerIdValidator>;
+export type deleteUserInput = z.infer<typeof deleteUserValidator>;

@@ -15,8 +15,11 @@ export interface IUser {
     lastUpdatedBy?: mongoose.Types.ObjectId | null;
     active: boolean;
 
-    createdAt: Date,
-    updatedAt: Date
+    createdAt: Date;
+    updatedAt: Date;
+
+    isDeleted: boolean;
+    deletedAt: Date | null;
 }
 
 export interface IUserMethods {
@@ -76,6 +79,15 @@ const userSchema = new Schema<IUser, IUserModel, IUserMethods>({
     active: {
         type: Boolean,
         default: true
+    },
+
+    isDeleted: {
+        type: Boolean,
+        default: false
+    },
+    deletedAt: {
+        type: Date,
+        default: null
     }
 }, {
     timestamps: true,

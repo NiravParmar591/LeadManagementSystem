@@ -1,9 +1,9 @@
 import { QueryFilter, Types } from "mongoose";
-import { ILead, Lead } from "../lead/lead.model";
+import { COMPLETED_LEADS, ILead, Lead } from "../lead/lead.model";
 import { createHttpError, getSearchRegex, ServiceContext } from "../shared/shared";
 import { idInput } from "../shared/shared.validator";
 import User, { IUser } from "./user.model";
-import { createUserInput, filterGetUserAdminInput, managerIdInput, updateUserInput } from "./user.validator";
+import { createUserInput, deleteUserInput, filterGetUserAdminInput, managerIdInput, updateProfileInput, updateUserInput } from "./user.validator";
 import { userPopulate } from "./user.populate";
 import { leadPopulate } from "../lead/lead.populate";
 import { ITask, Task } from "../tasks/tasks.model";
@@ -125,7 +125,7 @@ export const updateUserService = async ({ input: { id, role, active }, user }: S
     if (role !== undefined && updateUser.role !== role) updateUser.role = role;
     if (active !== undefined && updateUser.active !== active) {
         updateUser.refreshTokenHash = null;
-        updateUser.active = active; 
+        updateUser.active = active;
     }
 
     if (updateUser.isModified()) {
@@ -137,20 +137,77 @@ export const updateUserService = async ({ input: { id, role, active }, user }: S
     return {
         message: "User updated successfully",
         updateUser: updateUser
-    }
+    };
 };
 
-// first check the is any working lead available or not before deleteting the user - not completed yet
-export const deleteUserService = async ({ input: { id } }: ServiceContext<idInput>) => {
-    const deleteUser = await User.findById(id);
+export const updateProfileService = async ({ input: { ...updateProfileDate }, user }: ServiceContext<updateProfileInput>) => {
+    for (const [key, value] of Object.entries(updateProfileDate)) {
+        if (key !== undefined) user?.set(key, value);
+    }
+
+    if (user?.isModified()) {
+        await user.save();
+    }
+    
+    await user?.populate(userPopulate);
+    return {
+        message: "Profile updated successfully",
+        updatedProfile: user
+    };
+};
+
+export const deleteUserService = async ({ input: { id, reassignToId } }: ServiceContext<idInput & deleteUserInput>) => {
+    const deleteUser = await User.findOne({ _id: id, isDeleted: false });
     if (!deleteUser) throw createHttpError("User not found", 404);
 
-    await deleteUser.deleteOne();
+    const isReassignToIdNeeded = deleteUser.role === "Manager"
+        ? (await Lead.countDocuments({ managerId: deleteUser._id, isDeleted: false, status: { $nin: COMPLETED_LEADS } })) > 0 ||
+        (await User.countDocuments({ managerId: deleteUser._id, isDeleted: false, role: "BDE" })) > 0
+        : deleteUser.role === "BDE"
+            ? (await Lead.countDocuments({ bdeId: deleteUser._id, isDeleted: false, status: { $nin: COMPLETED_LEADS } })) > 0
+            : false;
+
+    if (isReassignToIdNeeded) {
+        if (!reassignToId) {
+            throw createHttpError("reassignToId is required, this user has active leads/BDEs", 400);
+        }
+
+        const target = await User.findOne({
+            _id: reassignToId,
+            role: deleteUser.role,
+            isDeleted: false,
+            ...(deleteUser.role === "BDE" && { managerId: deleteUser.managerId })
+        });
+
+        if (!target || target._id.equals(deleteUser._id)) {
+            throw createHttpError("Invalid reassign target", 400);
+        }
+
+        if (deleteUser.role === "Admin") {
+            throw createHttpError("Admin can't be deleted", 403);
+        }
+        else if (deleteUser.role === "BDE") {
+            await Lead.updateMany({
+                bdeId: deleteUser._id, isDeleted: false, status: { $nin: COMPLETED_LEADS }
+            }, { $set: { bdeId: target._id } });
+        }
+        else if (deleteUser.role === "Manager") {
+            await Lead.updateMany({
+                managerId: deleteUser._id, isDeleted: false, status: { $nin: COMPLETED_LEADS }
+            }, { $set: { managerId: target._id } });
+            await User.updateMany({
+                managerId: deleteUser._id, isDeleted: false, role: "BDE"
+            }, { $set: { managerId: target._id } });
+        }
+    }
+
+    deleteUser.isDeleted = true;
+    deleteUser.deletedAt = new Date();
+    await deleteUser.save();
 
     return {
-        message: "User deleted successfully",
-        userId: deleteUser._id
-    }
+        message: "User deleted successfully"
+    };
 };
 
 export const assignManagerService = async ({ input: { id, managerId }, user }: ServiceContext<idInput & managerIdInput>) => {

@@ -1,11 +1,12 @@
 import mongoose, { QueryFilter } from "mongoose";
 import { ILeadLog, LeadLog } from "./leadlog.model";
-import { Lead, LeadStatus } from "../lead/lead.model";
+import { COMPLETED_LEADS, Lead, LeadStatus } from "../lead/lead.model";
 import { createHttpError, ServiceContext } from "../shared/shared";
 import { createBdeLogInput, getLogsInput } from "./leadlog.validator";
 import { idInput } from "../shared/shared.validator";
 import { TaskStatus } from "../tasks/tasks.model";
 import { FollowUpStatus } from "../followup/followup.model";
+import { assertLeadStatus, getActiveLeadOrThrow } from "../lead/lead.helper";
 
 type BaseSystemInput = {
     leadId: mongoose.Types.ObjectId;
@@ -101,9 +102,13 @@ export const createSystemLog = async (input: systemLogInput) => {
 };
 
 export const createBdeLogService = async ({ input: { id, note }, user }: ServiceContext<idInput & createBdeLogInput>) => {
-    const LogLead = await Lead.findById(id);
-    if (!LogLead) throw createHttpError("Lead not found", 404);
+    if (!user) throw createHttpError("Unauthorized", 401);
+
+    // const LogLead = await Lead.findById(id);
+    // if (!LogLead) throw createHttpError("Lead not found", 404);
+    const LogLead = await getActiveLeadOrThrow(id);
     if (!LogLead.bdeId || String(LogLead.bdeId) !== String(user?._id)) throw createHttpError("This is not your lead", 403);
+    assertLeadStatus(LogLead.status);
 
     const newLeadLog = new LeadLog({ leadId: LogLead._id, source: "BDE", performedBy: user?._id, note });
     await newLeadLog.save();
@@ -118,8 +123,7 @@ export const createBdeLogService = async ({ input: { id, note }, user }: Service
 export const getLeadLogService = async ({ input: { id, page, limit, source, sortOrder }, user }: ServiceContext<idInput & getLogsInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
 
-    const LogLead = await Lead.findById(id);
-    if (!LogLead) throw createHttpError("Lead not found", 404);
+    const LogLead = await getActiveLeadOrThrow(id);
     if (user.role === "Manager" && (!LogLead.managerId || String(LogLead.managerId) !== String(user?._id))) throw createHttpError("This is not your lead", 403);
     if (user.role === "BDE" && (!LogLead.bdeId || String(LogLead.bdeId) !== String(user?._id))) throw createHttpError("This is not your lead", 403);
 

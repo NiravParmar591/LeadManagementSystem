@@ -1,11 +1,12 @@
-import mongoose, { QueryFilter } from "mongoose";
+import { QueryFilter } from "mongoose";
 import { createHttpError, getSearchRegex, ServiceContext } from "../shared/shared";
 import { idInput } from "../shared/shared.validator";
 import User from "../user/user.model";
-import { COMPLETED_LEADS, ILead, Lead, LeadStatus } from "./lead.model";
+import { ILead, Lead, LeadStatus } from "./lead.model";
 import { assignLeadInput, createLeadInput, GetLeadInput, UpdateLeadInput, UpdateLeadStatusInput } from "./lead.validator";
 import { createSystemLog } from "../leadlog/leadlog.service";
 import { leadPopulate } from "./lead.populate";
+import { assertLeadStatus, getActiveLeadOrThrow } from "./lead.helper";
 
 const allowedLeadStatus: Record<LeadStatus, LeadStatus[]> = {
     "New": ["Contacted", "Lost"],
@@ -13,15 +14,6 @@ const allowedLeadStatus: Record<LeadStatus, LeadStatus[]> = {
     "Qualified": ["Won", "Lost"],
     "Won": [],
     "Lost": []
-};
-
-const getActiveLeadForUpdate = async (id: string) => {
-    const lead = await Lead.findOne({ _id: id, isDeleted: false });
-    if (!lead) throw createHttpError("Lead not found", 404);
-    if ((COMPLETED_LEADS as readonly string[]).includes(lead.status)) {
-        throw createHttpError(`Lead is already ${lead.status.toLowerCase()}, so it can't be changed`, 409);
-    }
-    return lead;
 };
 
 export const createLeadService = async ({ input: { name, email, phone, company, source }, user }: ServiceContext<createLeadInput>) => {
@@ -118,31 +110,33 @@ export const readLeadService = async ({ input: { id }, user }: ServiceContext<id
 export const assignLeadService = async ({ input: { id, managerId, bdeId }, user }: ServiceContext<idInput & assignLeadInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
 
-    const assignLead = await getActiveLeadForUpdate(id);
-
+    const assignLead = await getActiveLeadOrThrow(id);
+    
     if (user.role === "Admin") {
+        assertLeadStatus(assignLead.status);
         if (!managerId) throw createHttpError("Admin can only assign manager", 400);
         const manager = await User.findOne({ _id: managerId, role: "Manager" });
         if (!manager) throw createHttpError("Manager not found", 404);
-
+        
         if (String(manager._id) !== String(assignLead.managerId)) {
             const beforeUpdateManagerId = assignLead.managerId;
-
+            
             assignLead.managerId = manager._id;
             assignLead.bdeId = null;
             await assignLead.save();
-
+            
             await createSystemLog(
                 beforeUpdateManagerId
-                    ? { leadId: assignLead._id, action: "MANAGER_REASSIGNED", performedBy: user._id, previousAssignee: beforeUpdateManagerId, newAssignee: manager._id }
-                    : { leadId: assignLead._id, action: "MANAGER_ASSIGNED", performedBy: user._id, newAssignee: manager._id }
+                ? { leadId: assignLead._id, action: "MANAGER_REASSIGNED", performedBy: user._id, previousAssignee: beforeUpdateManagerId, newAssignee: manager._id }
+                : { leadId: assignLead._id, action: "MANAGER_ASSIGNED", performedBy: user._id, newAssignee: manager._id }
             );
         }
     }
-
+    
     if (user.role === "Manager") {
-        if (!bdeId) throw createHttpError("Manager can only assign BDE", 400);
         if (String(user._id) !== String(assignLead.managerId)) throw createHttpError("This is not your lead", 403);
+        assertLeadStatus(assignLead.status);
+        if (!bdeId) throw createHttpError("Manager can only assign BDE", 400);
 
         const bde = await User.findOne({ _id: bdeId, managerId: user._id, role: "BDE" });
         if (!bde) throw createHttpError("BDE not found", 404);
@@ -171,11 +165,12 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
 export const deleteLeadService = async ({ input: { id }, user }: ServiceContext<idInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
 
-    const deleteLead = await getActiveLeadForUpdate(id);
+    const deleteLead = await getActiveLeadOrThrow(id);
 
     const isAdmin = user.role === "Admin";
     const isOwnerManager = user.role === "Manager" && String(deleteLead.managerId) === String(user._id);
     if (!isAdmin && !isOwnerManager) throw createHttpError("You are not authorized to delete this lead", 403);
+    assertLeadStatus(deleteLead.status);
 
     deleteLead.isDeleted = true;
     deleteLead.deletedBy = user._id;
@@ -191,10 +186,11 @@ export const deleteLeadService = async ({ input: { id }, user }: ServiceContext<
 export const updateLeadService = async ({ input: { id, ...updateData }, user }: ServiceContext<idInput & UpdateLeadInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
 
-    const updateLead = await getActiveLeadForUpdate(id);
+    const updateLead = await getActiveLeadOrThrow(id);
 
     if (user.role === "Manager" && String(updateLead.managerId) !== String(user._id)) throw createHttpError("This is not your lead", 403);
     else if (user.role === "BDE" && String(updateLead.bdeId) !== String(user._id)) throw createHttpError("This is not your lead", 403);
+    assertLeadStatus(updateLead.status);
 
     const or = [];
     if (updateData.email) or.push({ email: updateData.email });
@@ -221,10 +217,11 @@ export const updateLeadService = async ({ input: { id, ...updateData }, user }: 
 export const updateLeadStatusService = async ({ input: { id, status }, user }: ServiceContext<idInput & UpdateLeadStatusInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
 
-    const statusLead = await getActiveLeadForUpdate(id);
+    const statusLead = await getActiveLeadOrThrow(id);
 
     if (user.role !== "BDE") throw createHttpError("A lead status only changed by BDE", 403);
     if (!statusLead.bdeId || String(statusLead.bdeId) !== String(user._id)) throw createHttpError("This is not your lead", 403);
+    assertLeadStatus(statusLead.status);
     if (statusLead.status === status) throw createHttpError(`Lead status already ${statusLead.status}`, 400);
     if (!allowedLeadStatus[statusLead.status].includes(status)) throw createHttpError(`Cannot move from ${statusLead.status} to ${status}`, 400);
 

@@ -9,6 +9,15 @@ export const getActiveLeadOrThrow = async (id: string) => {
 
 export const assertLeadStatus = (LeadStatus: LeadStatus) => {
     if ((COMPLETED_LEADS as readonly string[]).includes(LeadStatus)) {
-        throw createHttpError(`Lead is already ${LeadStatus.toLowerCase()}`, 409);
+        throw createHttpError(`Lead is already ${LeadStatus.toLowerCase()}, so it can't be changed`, 409);
     }
-}
+};
+
+export const getClosedOrDeletedLeadIds = async () => {
+    return await Lead.distinct("_id", {
+        $or: [
+            { status: { $in: COMPLETED_LEADS } },
+            { isDeleted: true }
+        ]
+    });
+};

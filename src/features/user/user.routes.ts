@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { centralVelidator } from "../shared/shared.middleware";
-import { createUserInput, createUserValidator, filterGetUserAdminInput, filterGetUserAdminValidator, managerIdInput, managerIdValidator, updateUserInput, updateUserValidator } from "./user.validator";
+import { createUserInput, createUserValidator, deleteUserInput, deleteUserValidator, filterGetUserAdminInput, filterGetUserAdminValidator, managerIdInput, managerIdValidator, updateProfileInput, updateProfileValidator, updateUserInput, updateUserValidator } from "./user.validator";
 import { authenticate, authorized } from "../auth/auth.middleware";
 import { centralController } from "../shared/shared.controller";
-import { assignManagerService, createUserService, dashbordService, deleteUserService, getProfileService, getUserService, getUsersService, updateUserService } from "./user.service";
+import { assignManagerService, createUserService, dashbordService, deleteUserService, getProfileService, getUserService, getUsersService, updateProfileService, updateUserService } from "./user.service";
 import { idInput, idValidator } from "../shared/shared.validator";
 
 const router: Router = Router();
@@ -40,6 +40,12 @@ router.get("/:id",
     centralController<idInput>(getUserService)
 );
 
+router.patch("/updateProfile", 
+    authorized(["Admin", "Manager", "BDE"]),
+    centralVelidator<updateProfileInput>(updateProfileValidator, "body"),
+    centralController<updateProfileInput>(updateProfileService)
+);
+
 router.patch("/:id",
     authorized(["Admin", "Manager"]),
     centralVelidator<idInput>(idValidator, "params"),
@@ -55,10 +61,11 @@ router.patch("/:id/assignManager",
     centralController<idInput & managerIdInput>(assignManagerService)
 );
 
-router.delete("/:id",
+router.delete("/:id/delete",
     authorized(["Admin"]),
     centralVelidator<idInput>(idValidator, "params"),
-    centralController<idInput>(deleteUserService)
+    centralVelidator<deleteUserInput>(deleteUserValidator, "body"),
+    centralController<idInput & deleteUserInput>(deleteUserService)
 );
 
 export default router;
