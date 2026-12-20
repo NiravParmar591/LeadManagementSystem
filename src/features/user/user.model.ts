@@ -64,12 +64,12 @@ const userSchema = new Schema<IUser, IUserModel, IUserMethods>({
         default: "BDE",
     },
     managerId: {
-        type: mongoose.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         default: null
     },
     lastUpdatedBy: {
-        type: mongoose.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         default: null
     },

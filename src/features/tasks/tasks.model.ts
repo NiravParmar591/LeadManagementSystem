@@ -10,12 +10,12 @@ export const TASK_STATUSES = ["PENDING", "DONE", "CANCELLED"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export interface ITask {
-    leadId: Types.ObjectId;
-    assignedTo: Types.ObjectId; // BDE id
+    leadId: mongoose.Types.ObjectId;
+    assignedTo: mongoose.Types.ObjectId; // BDE id
     title: string;
     deadline: Date;
     status: TaskStatus;
-    createdBy: Types.ObjectId; // manager id
+    createdBy: mongoose.Types.ObjectId; // manager id
     note?: string;
     isOverdue: boolean;
     reminderSent: boolean;
@@ -27,12 +27,12 @@ export type ITaskDoc = HydratedDocument<ITask>;
 
 const taskSchema = new Schema<ITask>({
     leadId: {
-        type: Schema.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "Lead",
         required: true
     },
     assignedTo: {
-        type: Schema.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         required: true
     },
@@ -52,7 +52,7 @@ const taskSchema = new Schema<ITask>({
         default: "PENDING",
     },
     createdBy: {
-        type: Schema.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         required: true
     },

@@ -11,17 +11,18 @@ const findUpdateFollowUp = async (FollowUpId: string, userId: Types.ObjectId): P
     const followup = await FollowUp.findById(FollowUpId);
     if (!followup) throw createHttpError("Follow up not found", 404);
 
-    const followUpLead = await Lead.findById(followup.leadId).select("bdeId");
+    const followUpLead = await Lead.findOne({ _id: followup.leadId, isDeleted: false }).select("bdeId status");
     if (!followUpLead || String(followUpLead.bdeId) !== String(userId)) throw createHttpError("You are not authorized to access this follow-up", 403);
-    if (followup.status !== "PENDING") throw createHttpError(`Follow up status already ${followup.status}`, 409);
+    if ((COMPLETED_LEADS as readonly string[]).includes(followUpLead.status)) throw createHttpError(`Lead is already ${followUpLead.status.toLowerCase()}`, 409);
 
+    if (followup.status !== "PENDING") throw createHttpError(`Follow up status already ${followup.status}`, 409);
     return followup;
 };
 
 export const createFollowUpService = async ({ input: { id, scheduledAt, note, title }, user }: ServiceContext<idInput & createFollowUpInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
 
-    const lead = await Lead.findById(id);
+    const lead = await Lead.findOne({ _id: id, isDeleted: false });
     if (!lead || String(lead.bdeId) !== String(user._id)) throw createHttpError("This is not your lead", 403);
     if (COMPLETED_LEADS.includes(lead.status as completed_leads)) throw createHttpError(`Lead is already ${lead.status}`, 403);
 
@@ -39,7 +40,7 @@ export const createFollowUpService = async ({ input: { id, scheduledAt, note, ti
 export const readFollowUpsService = async ({ input: { id, page, limit, isOverdue, status }, user }: ServiceContext<idInput & getFollowUpsInput>) => {
     if (!user) throw createHttpError("Unauthorized", 401);
 
-    const lead = await Lead.findById(id);
+    const lead = await Lead.findOne({ _id: id, isDeleted: false });
     if (!lead) throw createHttpError("Lead not found", 404);
 
     if (user.role === "Manager" && String(lead.managerId) !== String(user._id)) throw createHttpError("This is not your lead.", 403);
@@ -70,14 +71,15 @@ export const readTabFollowUpsService = async ({ input: { page, limit, isOverdue,
     if (!user) throw createHttpError("Unauthorized", 401);
 
     const filter: QueryFilter<IFollowUp> = {};
-    const leadFilter: QueryFilter<ILead> | null = user.role === "Manager" ? { managerId: user._id } : user.role === "BDE" ? { bdeId: user._id } : null;
+    const leadFilter: QueryFilter<ILead> = { isDeleted: false };
+    if (user.role === "Manager") leadFilter.managerId = user.id;
+    else if (user.role === "BDE") leadFilter.bdeId = user.id;
 
     if (status !== undefined) filter.status = status;
     if (isOverdue !== undefined) filter.isOverdue = isOverdue;
-    if (leadFilter) {
-        const leadIds = await Lead.distinct("_id", leadFilter);
-        filter.leadId = { $in: leadIds as Types.ObjectId[] };
-    }
+    
+    const leadIds = await Lead.distinct("_id", leadFilter);
+    filter.leadId = { $in: leadIds as Types.ObjectId[] };
 
     const [followUps, followUpsCount] = await Promise.all([
         FollowUp.find(filter).skip((page - 1) * limit).limit(limit).sort({ scheduledAt: 1, _id: 1 }).populate(followUpPopulate).lean(),
@@ -136,7 +138,7 @@ export const rescheduleFollowUpService = async ({ input: { id, rescheduledAt }, 
     if (!user) throw createHttpError("Unauthorized", 401);
 
     const followup = await findUpdateFollowUp(id, user._id);
-    
+
     followup.scheduledAt = rescheduledAt;
     if (followup.isModified("scheduledAt")) {
         followup.isOverdue = false;

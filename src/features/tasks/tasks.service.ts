@@ -144,11 +144,12 @@ export const deleteTaskService = async ({ input: { id }, user }: ServiceContext<
     const task = await Task.findById(id);
     if (!task) throw createHttpError("Task not found", 404);
 
-    if (user.role !== "Admin" && (String(task.createdBy) !== String(user._id))) throw createHttpError("You are not allowed to delete this task", 403);
+    // if (user.role !== "Admin" && (String(task.createdBy) !== String(user._id))) throw createHttpError("You are not allowed to delete this task", 403);
+    if (String(task.createdBy) !== String(user._id)) throw createHttpError("You are not allowed to delete this task", 403);
     if (task.status !== "PENDING") throw createHttpError(`Only pending tasks can be deleted (this task is ${task.status.toLowerCase()})`, 409);
 
     await task.deleteOne();
-    await createSystemLog({ leadId: task.leadId, action: "TASK_DELETED", performedBy: user._id });
+    await createSystemLog({ leadId: task.leadId, action: "TASK_DELETED", performedBy: user._id, note: task.title });
 
     return {
         message: "Task deleted successfully",

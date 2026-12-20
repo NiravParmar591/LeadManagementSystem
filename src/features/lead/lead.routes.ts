@@ -24,7 +24,7 @@ router.patch("/:id/assign",
 );
 
 router.delete("/:id",
-    authorized(["Admin"]),
+    authorized(["Admin", "Manager"]),
     centralVelidator<idInput>(idValidator, "params"),
     centralController<idInput>(deleteLeadService)
 );

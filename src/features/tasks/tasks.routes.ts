@@ -46,7 +46,7 @@ router.patch("/:id/update",
 );
 
 router.delete("/:id/delete", 
-    authorized(["Admin", "Manager"]),
+    authorized(["Manager"]),
     centralVelidator<idInput>(idValidator, "params"),
     centralController<idInput>(deleteTaskService)
 );

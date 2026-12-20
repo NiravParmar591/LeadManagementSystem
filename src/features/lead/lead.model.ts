@@ -19,6 +19,10 @@ export interface ILead {
     createdBy: mongoose.Types.ObjectId;
     lastUpdatedBy: mongoose.Types.ObjectId;
 
+    isDeleted: Boolean;
+    deletedBy: mongoose.Types.ObjectId | null;
+    deletedAt: Date | null;
+
     createdAt: Date;
     updatedAt: Date;
 }
@@ -57,23 +61,37 @@ const leadSchema = new Schema<ILead, ILeadModel>({
         default: "New",
     },
 
+    isDeleted: {
+        type: Boolean,
+        default: false
+    },
+    deletedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
+    deletedAt: {
+        type: Date,
+        default: null
+    },
+
     managerId: {
-        type: mongoose.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         default: null
     },
     bdeId: {
-        type: mongoose.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         default: null
     },
     createdBy: {
-        type: mongoose.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         required: true,
     },
     lastUpdatedBy: {
-        type: mongoose.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         default: null
     }

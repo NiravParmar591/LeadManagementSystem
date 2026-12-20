@@ -62,3 +62,7 @@ router.delete("/:id",
 );
 
 export default router;
+
+// on delete
+// BDE - leads reassing to another BDEs under same manager
+// manager - BDEs under that manager can assign to another manager 

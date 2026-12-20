@@ -22,12 +22,12 @@ export type IFollowUpDoc = HydratedDocument<IFollowUp>;
 
 const followUpSchema = new Schema<IFollowUp>({
     leadId: {
-        type: mongoose.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "Lead",
         required: true,
     },
     createdBy: {
-        type: mongoose.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         required: true,
     },

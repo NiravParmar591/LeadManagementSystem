@@ -12,8 +12,9 @@ type BaseSystemInput = {
     note?: string;
     performedBy: mongoose.Types.ObjectId;
 };
+
 type systemLogInput = (BaseSystemInput & {
-    action: "LEAD_CREATED" | "LEAD_UPDATED";
+    action: "LEAD_CREATED" | "LEAD_UPDATED" | "LEAD_DELETED";
 }) | (BaseSystemInput & {
     action: "MANAGER_ASSIGNED" | "BDE_ASSIGNED";
     newAssignee: mongoose.Types.ObjectId;
@@ -54,7 +55,7 @@ const logPopulate = [
     { path: "followUpId", select: "title" },
 ];
 
-type PopulatedLog = Omit<ILeadLog, "performedBy" | "newAssignee" | "taskId"> & {
+type PopulatedLog = Omit<ILeadLog, "performedBy" | "newAssignee" | "taskId" | "followUpId"> & {
     performedBy: { username: string } | null;
     newAssignee?: { username: string } | null;
     taskId: { title: string } | null;
@@ -66,11 +67,12 @@ const buildLogMessage = (log: PopulatedLog): string => {
 
     const performedByUserName = log.performedBy?.username ?? "Someone";
     const newAssigneeUserName = log.newAssignee?.username ?? "a user";
-    const taskTitle = log.taskId?.title ?? "a task";
+    const taskTitle = log.taskId?.title ?? log.note ?? "a task";
     const followUpTitle = log.followUpId?.title ?? "a follow up";
 
     if (log.action === "LEAD_CREATED") return performedByUserName + " created the lead";
     else if (log.action === "LEAD_UPDATED") return performedByUserName + " updated the lead";
+    else if (log.action === "LEAD_DELETED") return performedByUserName + " deleted the lead";
     else if (log.action === "MANAGER_ASSIGNED") return performedByUserName + " assigned manager " + newAssigneeUserName;
     else if (log.action === "BDE_ASSIGNED") return performedByUserName + " assigned BDE " + newAssigneeUserName;
     else if (log.action === "MANAGER_REASSIGNED") return performedByUserName + " reassigned manager " + newAssigneeUserName;
@@ -92,7 +94,6 @@ export const createSystemLog = async (input: systemLogInput) => {
     try {
         const leadLog = new LeadLog({ ...input, source: "system" });
         await leadLog.save();
-        console.log(leadLog);
     } catch (error) {
         console.error(error);
         throw error;
