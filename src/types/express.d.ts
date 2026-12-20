@@ -1,4 +1,3 @@
-import { Request } from "express";
 import { IUserDoc } from "../features/user/user.model";
 
 declare global {

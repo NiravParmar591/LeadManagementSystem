@@ -115,7 +115,7 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
     if (user.role === "Admin") {
         assertLeadStatus(assignLead.status);
         if (!managerId) throw createHttpError("Admin can only assign manager", 400);
-        const manager = await User.findOne({ _id: managerId, role: "Manager" });
+        const manager = await User.findOne({ _id: managerId, role: "Manager", isDeleted: false });
         if (!manager) throw createHttpError("Manager not found", 404);
         
         if (String(manager._id) !== String(assignLead.managerId)) {
@@ -138,7 +138,7 @@ export const assignLeadService = async ({ input: { id, managerId, bdeId }, user 
         assertLeadStatus(assignLead.status);
         if (!bdeId) throw createHttpError("Manager can only assign BDE", 400);
 
-        const bde = await User.findOne({ _id: bdeId, managerId: user._id, role: "BDE" });
+        const bde = await User.findOne({ _id: bdeId, managerId: user._id, role: "BDE", isDeleted: false });
         if (!bde) throw createHttpError("BDE not found", 404);
 
         if (String(bde._id) !== String(assignLead.bdeId)) {

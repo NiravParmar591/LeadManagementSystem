@@ -62,7 +62,7 @@ export const updateTaskValidator = z.object({
         .optional(),
     deadline: z.coerce.date({
         error: "Valid deadline is required"
-    }).optional(),
+    }).refine((d) => d.getTime() > Date.now(), "Deadline must be in the future").optional(),
     note: z.string({ error: "Note must be a string" })
         .trim()
         .max(500, { error: "Note cannot exceed 500 characters" })

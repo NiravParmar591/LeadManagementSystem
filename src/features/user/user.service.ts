@@ -18,7 +18,7 @@ const buildDashboard = async (leadFilter: QueryFilter<ILead>, taskFilter: QueryF
         Promise.all(usersKeys.map(k => User.countDocuments(usersCount[k]))),
         Lead.find(leadFilter).sort({ createdAt: -1, _id: 1 }).limit(10).populate(leadPopulate).lean(),
         Task.find(taskFilter).sort({ createdAt: -1, _id: 1 }).limit(10).populate(taskPopulate).lean(),
-        managerId ? User.findById(managerId).select("username email").lean() : null
+        managerId ? User.findOne({ _id: managerId, isDeleted: false }).select("username email").lean() : null
     ]);
 
     return {
@@ -43,7 +43,7 @@ export const createUserService = async ({ input: { username, email, password, ro
     });
 
     if (existUser) {
-        const field = existUser.username === username ? "username" : "email";
+        const field = existUser.username === username ? "username" : existUser.email === email ? "email" : "phone";
         throw createHttpError(`A user with this ${field} already exists`, 409);
     }
 
@@ -58,7 +58,7 @@ export const createUserService = async ({ input: { username, email, password, ro
 };
 
 export const getUsersService = async ({ input: { page, limit, userRole, search, sortBy, sortOrder, active, managerId }, user }: ServiceContext<filterGetUserAdminInput>) => {
-    const filter: QueryFilter<IUser> = { role: { $ne: "Admin" } };
+    const filter: QueryFilter<IUser> = { role: { $ne: "Admin" }, isDeleted: false };
 
     if (user?.role === "Admin") {
         if (userRole !== undefined) filter["role"] = userRole;
@@ -94,7 +94,7 @@ export const getUsersService = async ({ input: { page, limit, userRole, search, 
 };
 
 export const getUserService = async ({ input: { id }, user }: ServiceContext<idInput>) => {
-    const filter: QueryFilter<IUser> = { _id: id, role: { $ne: "Admin" } };
+    const filter: QueryFilter<IUser> = { _id: id, role: { $ne: "Admin" }, isDeleted: false };
 
     if (user?.role === "Manager") {
         filter.managerId = user._id;
@@ -111,7 +111,7 @@ export const getUserService = async ({ input: { id }, user }: ServiceContext<idI
 };
 
 export const updateUserService = async ({ input: { id, role, active }, user }: ServiceContext<updateUserInput & idInput>) => {
-    const filter: QueryFilter<IUser> = { _id: id, role: { $ne: "Admin" } };
+    const filter: QueryFilter<IUser> = { _id: id, role: { $ne: "Admin" }, isDeleted: false };
 
     if (user?.role === "Manager") {
         if (role !== undefined) throw createHttpError("Managers can't change roles", 403);
@@ -148,7 +148,7 @@ export const updateProfileService = async ({ input: { ...updateProfileDate }, us
     if (user?.isModified()) {
         await user.save();
     }
-    
+
     await user?.populate(userPopulate);
     return {
         message: "Profile updated successfully",
@@ -159,6 +159,7 @@ export const updateProfileService = async ({ input: { ...updateProfileDate }, us
 export const deleteUserService = async ({ input: { id, reassignToId } }: ServiceContext<idInput & deleteUserInput>) => {
     const deleteUser = await User.findOne({ _id: id, isDeleted: false });
     if (!deleteUser) throw createHttpError("User not found", 404);
+    if (deleteUser.role === "Admin") throw createHttpError("Admin can't be deleted", 403);
 
     const isReassignToIdNeeded = deleteUser.role === "Manager"
         ? (await Lead.countDocuments({ managerId: deleteUser._id, isDeleted: false, status: { $nin: COMPLETED_LEADS } })) > 0 ||
@@ -183,10 +184,7 @@ export const deleteUserService = async ({ input: { id, reassignToId } }: Service
             throw createHttpError("Invalid reassign target", 400);
         }
 
-        if (deleteUser.role === "Admin") {
-            throw createHttpError("Admin can't be deleted", 403);
-        }
-        else if (deleteUser.role === "BDE") {
+        if (deleteUser.role === "BDE") {
             await Lead.updateMany({
                 bdeId: deleteUser._id, isDeleted: false, status: { $nin: COMPLETED_LEADS }
             }, { $set: { bdeId: target._id } });
@@ -201,6 +199,7 @@ export const deleteUserService = async ({ input: { id, reassignToId } }: Service
         }
     }
 
+    deleteUser.refreshTokenHash = null;
     deleteUser.isDeleted = true;
     deleteUser.deletedAt = new Date();
     await deleteUser.save();
@@ -211,16 +210,16 @@ export const deleteUserService = async ({ input: { id, reassignToId } }: Service
 };
 
 export const assignManagerService = async ({ input: { id, managerId }, user }: ServiceContext<idInput & managerIdInput>) => {
-    const BDEUser = await User.findById(id);
+    const BDEUser = await User.findOne({ _id: id, isDeleted: false });
     if (!BDEUser) throw createHttpError("User not found", 404);
     if (BDEUser.role !== "BDE") throw createHttpError("only a BDE can have a manager", 400);
 
-    const NewManager = await User.findById(managerId);
+    const NewManager = await User.findOne({ _id: managerId, isDeleted: false });
     if (!NewManager || NewManager.role !== "Manager") throw createHttpError("Manager not found", 404);
 
     if (String(BDEUser.managerId) !== String(NewManager._id)) {
         await Lead.updateMany({
-            bdeId: BDEUser._id, managerId: BDEUser.managerId, status: { $nin: ["Won", "Lost"] }
+            bdeId: BDEUser._id, managerId: BDEUser.managerId, isDeleted: false, status: { $nin: ["Won", "Lost"] }
         }, { $set: { bdeId: null } });
         BDEUser.managerId = NewManager._id;
         BDEUser.lastUpdatedBy = user?._id;
@@ -247,50 +246,52 @@ export const dashbordService = async ({ user }: ServiceContext) => {
     let data = {};
 
     if (user?.role === "Admin") {
+        const leadIds = await Lead.find({ isDeleted: false }).distinct("_id");
         data = await buildDashboard(
-            {},
-            {},
+            { isDeleted: false },
+            { leadId: { $in: leadIds } },
             {
-                "totalLeads": {},
-                "wonLeads": { status: "Won" },
-                "lostLeads": { status: "Lost" },
-                "unassignedLeads": { $or: [{ managerId: null }, { bdeId: null }] }
+                "totalLeads": { isDeleted: false },
+                "wonLeads": { status: "Won", isDeleted: false },
+                "lostLeads": { status: "Lost", isDeleted: false },
+                "unassignedLeads": { $or: [{ managerId: null }, { bdeId: null }], isDeleted: false }
             },
             {
-                "totalManagers": { role: "Manager" },
-                "totalBDEs": { role: "BDE" }
+                "totalManagers": { role: "Manager", isDeleted: false },
+                "totalBDEs": { role: "BDE", isDeleted: false }
             }
         );
     }
     else if (user?.role === "Manager") {
         const managerId = { managerId: user._id };
-        const leadIds = await Lead.find({ managerId: user._id }).distinct("_id");
+        const leadIds = await Lead.find({ managerId: user._id, isDeleted: false }).distinct("_id");
         data = await buildDashboard(
-            { ...managerId },
+            { ...managerId, isDeleted: false },
             { leadId: { $in: leadIds } },
             {
-                "totalLeads": { ...managerId },
-                "wonLeads": { ...managerId, status: "Won" },
-                "lostLeads": { ...managerId, status: "Lost" },
-                "unassignedLeads": { ...managerId, bdeId: null }
+                "totalLeads": { ...managerId, isDeleted: false },
+                "wonLeads": { ...managerId, isDeleted: false, status: "Won" },
+                "lostLeads": { ...managerId, isDeleted: false, status: "Lost" },
+                "unassignedLeads": { ...managerId, isDeleted: false, bdeId: null }
             },
             {
-                "totalBDEs": { ...managerId, role: "BDE" }
+                "totalBDEs": { ...managerId, role: "BDE", isDeleted: false }
             }
         );
     }
     else if (user?.role === "BDE") {
         const bdeId = { bdeId: user._id };
+        const leadIds = await Lead.find({ bdeId: user._id, isDeleted: false }).distinct("_id");
         data = await buildDashboard(
-            { managerId: user.managerId, ...bdeId },
-            { assignedTo: user._id },
+            { managerId: user.managerId, ...bdeId, isDeleted: false },
+            { assignedTo: user._id, leadId: { $in: leadIds } },
             {
-                "totalLeads": { ...bdeId },
-                "wonLeads": { ...bdeId, status: "Won" },
-                "lostLeads": { ...bdeId, status: "Lost" },
-                "qualifiedLeads": { ...bdeId, status: "Qualified" },
-                "contactedLeads": { ...bdeId, status: "Contacted" },
-                "newLeads": { ...bdeId, status: "New" },
+                "totalLeads": { ...bdeId, isDeleted: false },
+                "wonLeads": { ...bdeId, isDeleted: false, status: "Won" },
+                "lostLeads": { ...bdeId, isDeleted: false, status: "Lost" },
+                "qualifiedLeads": { ...bdeId, isDeleted: false, status: "Qualified" },
+                "contactedLeads": { ...bdeId, isDeleted: false, status: "Contacted" },
+                "newLeads": { ...bdeId, isDeleted: false, status: "New" },
             },
             {},
             user.managerId as Types.ObjectId

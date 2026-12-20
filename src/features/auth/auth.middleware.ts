@@ -23,21 +23,21 @@ export const authenticate = (TType: tokenType) => async (req: Request, res: Resp
     if (!token) return next(createHttpError(`${TType} token not found`, 401));
 
     const data = jwt.verify(token, secret) as JwtPayload;
-    const filter = User.findById(data.id);
+    const filter = User.findOne({ _id: data.id, isDeleted: false });
     if (TType === "Refresh") filter.select("+refreshTokenHash");
     const user = await filter;
-    if (!user) return next(createHttpError("User not found", 400));
+    if (!user) return next(createHttpError("User not found", 401));
 
-    if(TType === "Refresh"){
+    if (TType === "Refresh") {
         if (!user.refreshTokenHash || !(await user.matchRefToken(token))) {
-            if(user.refreshTokenHash){
+            if (user.refreshTokenHash) {
                 user.refreshTokenHash = null;
                 await user.save();
             }
             return next(createHttpError("Invalid Refresh token", 401));
         }
     }
-    
+
     if (!user.active) throw createHttpError("Your account has been deactivated", 403);
 
     req.user = user;

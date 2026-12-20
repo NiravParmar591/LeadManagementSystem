@@ -5,6 +5,7 @@ import cookieParser from "cookie-parser";
 import { seedAdmin } from "./features/user/user.seed";
 import { envConfig } from "./config/envConfig";
 import cors from "cors";
+import helmet from "helmet";
 
 import authRoutes from "./features/auth/auth.router";
 import usersRoutes from "./features/user/user.routes";
@@ -26,6 +27,7 @@ startFollowUpCron();
 
 const allowedOrigins = ["http://localhost:5910", envConfig.FRONTEND_URL];
 
+app.use(helmet());
 app.use(cors({
     origin: allowedOrigins,
     credentials: true

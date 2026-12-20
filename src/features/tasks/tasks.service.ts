@@ -20,7 +20,7 @@ export const createTaskService = async ({ input: { leadId, assignedTo, title, no
     // if (COMPLETED_LEADS.includes(lead.status as completed_leads)) throw createHttpError("Lead already completed.", 409);
     assertLeadStatus(lead.status);
 
-    const assignToUser = await User.findById(assignedTo);
+    const assignToUser = await User.findOne({ _id: assignedTo, isDeleted: false });
     if (!assignToUser) throw createHttpError("AssignTo User not found", 404);
     if (String(lead.bdeId) !== String(assignToUser._id)) throw createHttpError("Cannot assign task to a user who is not assigned to this lead.", 403);
 
@@ -70,7 +70,7 @@ export const readTabTasksService = async ({ input: { search, status, page, limit
     const leadFilter: QueryFilter<ILead> = { isDeleted: false };
 
     if (user.role === "Manager") {
-        const managerTeamIds = await User.distinct("_id", { managerId: user._id, role: "BDE" });
+        const managerTeamIds = await User.distinct("_id", { managerId: user._id, role: "BDE", isDeleted: false });
         filter.assignedTo = { $in: managerTeamIds as Types.ObjectId[] };
         leadFilter.managerId = user._id;
     }
@@ -158,7 +158,7 @@ export const deleteTaskService = async ({ input: { id }, user }: ServiceContext<
 
     const task = await getTaskOrThrow(id);
     if (String(task.createdBy) !== String(user._id)) throw createHttpError("You are not allowed to delete this task", 403);
-    
+
     const lead = await getActiveLeadOrThrow(String(task.leadId));
     assertLeadStatus(lead.status);
     assertTasksStatus(task.status);
